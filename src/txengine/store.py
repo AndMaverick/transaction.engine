@@ -168,10 +168,11 @@ class Store:
         return evs
 
     def _replay_into(self, state: State, info: RecoveryInfo) -> None:
+        start = state.head_seq               # records wholly at or below the checkpoint are already in the state
         for first_seq, payload in self.wal.read_records(state.head_seq + 1):
             evs = self._decode(payload)
-            if evs[-1]["seq"] <= state.head_seq:
-                continue
+            if evs[-1]["seq"] <= start:
+                continue                     # anything else that repeats or overlaps applied events is corruption (State.apply refuses it)
             if evs[0]["seq"] != first_seq:
                 raise CorruptionError("record header does not match its first event", seq=first_seq)
             for e in evs:
