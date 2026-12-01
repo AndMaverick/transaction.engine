@@ -192,8 +192,11 @@ def test_input_hardening(two_orgs):
     assert ops.call("POST", url, headers=hdr, raw=b'"just a string"')[0] in (422, 400)
     assert ops.call("POST", url, headers={**hdr, "Content-Type": "text/plain"}, raw=b"{}")[0] == 422
     big = json.dumps({"kind": "transfer", "memo": "x" * (2 * 1024 * 1024)}).encode()
-    st = ops.call("POST", url, headers=hdr, raw=big)[0]
-    assert st == 422
+    try:                                   # the server refuses without draining: a reset while sending is also a refusal
+        assert ops.call("POST", url, headers=hdr, raw=big)[0] == 422
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+    assert Client(s.port).get("/healthz")[0] == 200
     assert ops.get("/v1/orgs/acme/entries?limit=999999")[0] == 422
     assert ops.get("/v1/orgs/acme/entries?limit=abc")[0] == 422
     assert ops.get("/v1/orgs/acme/accounts/" + "a" * 5000)[0] in (404, 422)
