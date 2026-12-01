@@ -16,7 +16,7 @@ from .model import check_id, key
 from .money import convert, exponent, parse_amount, parse_rate
 from .routing import calc_fee, select_route
 
-_IDEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+_IDEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 KINDS = ("transfer", "payment")
 COMMON_FIELDS = {"kind", "amount", "currency", "memo", "effective_date", "scheduled_for_ms", "expires_ms", "metadata"}
 FIELDS = {"transfer": COMMON_FIELDS | {"src", "dst", "fx_rate_id"},

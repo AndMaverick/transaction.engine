@@ -33,6 +33,7 @@ class Engine:
         self.checkpoint_every = checkpoint_every
         self._lock = threading.RLock()
         self._degraded: str | None = None
+        self._unreadable = False
         self.store = Store(path, fsync, segment_bytes, audit_key, hooks, keep_checkpoints, batch_every)
         self.state: State = self.store.open()
         self._last_ckpt = self.store.info.checkpoint_seq
@@ -53,25 +54,39 @@ class Engine:
                                  reason=self._degraded or self.store.wal.poisoned)
 
     def _append(self, drafts: list[Draft], actor: str, now: int):
+        """Seal, apply to a state that nobody else can see yet, then make durable.
+
+        Applying first means an event that cannot be applied is never written to
+        the journal. If applying or writing fails, the in-memory state may be
+        ahead of the journal, so it is rebuilt from the journal before the
+        error propagates (the journal is the only source of truth).
+        """
         t0 = time.perf_counter()
-        try:
-            events = self.store.append(self.state, drafts, actor, now)
-        except TxError:
-            raise
-        except OSError as exc:
-            self.metrics.inc("wal_errors")
-            raise EngineDegraded(f"journal write failed: {exc}", reason="wal_error") from exc
+        events = self.store.seal(self.state, drafts, actor, now)
         try:
             for e in events:
                 self.state.apply(e)
-        except Exception as exc:   # state diverged from the journal: stop accepting writes
-            self._degraded = f"apply failed at seq {self.state.head_seq + 1}: {exc!r}"
+            self.store.write(events)
+        except Exception as exc:
+            self.metrics.inc("commit_failures")
+            self._reload_state()
+            if isinstance(exc, (TxError,)):
+                raise
+            if isinstance(exc, OSError):
+                raise EngineDegraded(f"journal write failed: {exc}", reason="wal_error") from exc
             raise
         self.metrics.inc("commits")
         self.metrics.inc("events", len(events))
         self.metrics.observe_ms("commit", (time.perf_counter() - t0) * 1000)
         if self.checkpoint_every and self.state.head_seq - self._last_ckpt >= self.checkpoint_every:
             self._checkpoint_locked()
+
+    def _reload_state(self):
+        try:
+            self.state = self.store.rebuild_state()
+        except Exception as exc:
+            self._degraded = f"state rebuild failed: {exc!r}"
+            self._unreadable = True
 
     def _exec(self, principal: str, action: str | None, org: str | None, planner):
         """Authorise, decide, persist and apply under the commit lock. `planner(state, now)` -> (drafts, finish)."""
@@ -90,6 +105,8 @@ class Engine:
                 raise
 
     def _read(self, principal: str, org: str, action: str = "read"):
+        if self._unreadable:
+            raise EngineDegraded("in-memory state could not be rebuilt from the journal; restart the engine")
         authz.authorize(self.state, principal, action, org)
 
     # ---- identity ----------------------------------------------------
@@ -267,7 +284,7 @@ class Engine:
             for ccy, roles in cfg.items():
                 for role, aid in roles.items():
                     a = self.state.accounts.get(key(org, aid))
-                    if a is None or a.currency != ccy or a.overdraft_limit is not None and role != "clearing":
+                    if a is None or a.currency != ccy or a.overdraft_limit is not None:
                         raise ValidationError("settlement account must exist in this currency and allow negative balances", role=role)
                     if role in types and a.type != types[role]:
                         raise ValidationError(f"settlement role {role} requires a {types[role]} account")
@@ -594,6 +611,41 @@ class Engine:
         with self._lock:
             authz.authorize(self.state, principal, "system.admin")
             return self.store.backup(dest, self.state)
+
+    def verify(self, principal: str) -> dict:
+        from .integrity import verify
+        with self._lock:
+            authz.authorize(self.state, principal, "system.admin")
+            self.store.wal.sync()
+            return verify(self.store, self.state)
+
+    def check_invariants(self, principal: str) -> list[str]:
+        """Journal reconciliation: recompute every balance from the entries and compare with cached values."""
+        from .integrity import invariants
+        with self._lock:
+            authz.authorize(self.state, principal, "system.admin")
+            return invariants(self.state)
+
+    def state_at(self, principal: str, org: str, seq: int) -> dict:
+        """Account balances of one organisation as they were after journal sequence `seq`."""
+        from .integrity import state_at
+        with self._lock:
+            self._read(principal, org, "audit.read")
+            st = state_at(self.store, seq)
+            return {"seq": st.head_seq, "balances": {a.id: a.balance for a in st.accounts.values() if a.org == org}}
+
+    def audit_trail(self, principal: str, org: str, kind: str, ident: str) -> list[dict]:
+        from .integrity import audit_trail
+        with self._lock:
+            self._read(principal, org, "audit.read")
+            return audit_trail(self.store, org, kind, ident)
+
+    def reconstruct_txn(self, principal: str, org: str, txn_id: str) -> dict:
+        from .integrity import reconstruct_txn
+        with self._lock:
+            self._read(principal, org, "audit.read")
+            txnmod.get_txn(self.state, org, txn_id)
+            return reconstruct_txn(self.store, org, txn_id)
 
     def head(self) -> dict:
         with self._lock:

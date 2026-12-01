@@ -23,19 +23,26 @@ def _ack(engine, org, msg_id, consumer):
     engine._exec(SYSTEM, None, org, plan)
 
 
-def pump(engine, max_messages: int = 100) -> dict:
+def pump(engine, max_messages: int = 100, max_rounds: int = 20) -> dict:
+    """Deliver pending messages until quiescent (consumers may enqueue follow-up messages)."""
     stats = {"delivered": 0, "stuck": 0}
-    with engine._lock:
-        pending = [(m.org, m.id, m.topic, m.payload["txn_id"], [c for c in m.consumers if c not in m.acked])
-                   for k in list(engine.state.pending_outbox)[:max_messages] for m in [engine.state.outbox[k]]]
-    for org, msg_id, topic, txn_id, consumers in pending:
-        for consumer in consumers:
-            done = _process(engine, org, topic, txn_id) if consumer == "processor" else _collect(engine, org, txn_id)
-            if done:
-                _ack(engine, org, msg_id, consumer)
-                stats["delivered"] += 1
-            else:
-                stats["stuck"] += 1
+    for _ in range(max_rounds):
+        with engine._lock:
+            pending = [(m.org, m.id, m.payload["txn_id"], [c for c in m.consumers if c not in m.acked])
+                       for k in list(engine.state.pending_outbox)[:max_messages] for m in [engine.state.outbox[k]]]
+        delivered, stuck = 0, 0
+        for org, msg_id, txn_id, consumers in pending:
+            for consumer in consumers:
+                done = _process(engine, org, txn_id) if consumer == "processor" else _collect(engine, org, txn_id)
+                if done:
+                    _ack(engine, org, msg_id, consumer)
+                    delivered += 1
+                else:
+                    stuck += 1
+        stats["delivered"] += delivered
+        stats["stuck"] = stuck
+        if delivered == 0:
+            break
     engine.metrics.set("outbox_pending", len(engine.state.pending_outbox))
     return stats
 

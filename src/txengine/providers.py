@@ -45,6 +45,7 @@ class SimulatedProvider:
         self._processed: dict[str, ProviderResult] = {}
         self._lock = threading.Lock()
         self.calls = 0
+        self.lookup_down = False       # when True, status lookups time out as well
         self.processed_count = 0
 
     def _next_fault(self) -> str:
@@ -73,6 +74,8 @@ class SimulatedProvider:
 
     def lookup(self, request_id: str) -> ProviderResult | None:
         with self._lock:
+            if self.lookup_down:
+                raise ProviderTimeout()
             return self._processed.get(request_id)
 
     def settlement_report(self, batch_id: str, items: list[dict]) -> list[dict]:

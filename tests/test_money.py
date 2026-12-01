@@ -23,7 +23,7 @@ def test_parse_and_format_roundtrip_examples():
     assert format_amount(1, "KWD") == "0.001"
 
 
-@pytest.mark.parametrize("bad", ["", "1.234", "-1", "1e3", " 1", "1.", ".5", "NaN", "1,00", "0x10", "99999999999999999999"])
+@pytest.mark.parametrize("bad", ["", "1.234", "-1", "1e3", " 1", "1.", ".5", "NaN", "1,00", "0x10", "99999999999999999999", "12.34\n", "1\n"])
 def test_parse_rejects_malformed_or_excess_precision(bad):
     with pytest.raises(ValidationError):
         parse_amount(bad, "USD")

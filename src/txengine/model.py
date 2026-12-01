@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 
 from .errors import ValidationError
 
-_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
-_ORG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
+_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}\Z")
+_ORG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}\Z")
 
 DEBIT_NORMAL = ("asset", "expense")
 ACCOUNT_TYPES = ("asset", "liability", "equity", "revenue", "expense")

@@ -143,7 +143,7 @@ def _settle_entry(st, now, org, b, t, item, outstanding, got, pf, line_id):
     return eid, drafts
 
 
-def _apply_settlement(st, now, org, b, tid, outstanding, got, pf, line_id, partial: bool):
+def _apply_settlement(st, now, org, b, tid, outstanding, got, pf, line_id, partial: bool, skip_exception=None):
     t = txnmod.get_txn(st, org, tid)
     it = b.items[tid]
     eid, drafts = _settle_entry(st, now, org, b, t, it, got if partial else outstanding, got, pf, line_id)
@@ -158,7 +158,8 @@ def _apply_settlement(st, now, org, b, tid, outstanding, got, pf, line_id, parti
     drafts.append(txnmod._transition(tid, org, t.state, trigger, f"batch {b.id}", {"add_settled": cleared}))
     if not partial:
         for x in st.exceptions.values():
-            if x.org == org and x.txn_id == tid and x.kind == "partial_remainder" and x.state in ("open", "investigating"):
+            if x.org == org and x.txn_id == tid and x.kind == "partial_remainder" and x.state in ("open", "investigating") \
+                    and x.id != skip_exception:
                 drafts.append(Draft("exception_transitioned", org, {"exception_id": x.id, "trigger": "resolve", "from": x.state,
                                                                     "to": "resolved", "resolution": "settled by a later report"}))
     return drafts
@@ -170,9 +171,10 @@ def apply_report(st, now, org, batch_id, raw_lines):
         raise IllegalTransition("a report can only be applied to a submitted batch", state=b.state)
     lines = validate_lines(raw_lines)
     applied = set((b.report or {}).get("line_ids", []))
-    lines = [ln for ln in lines if ln["line_id"] not in applied]
-    if not lines:
-        return []
+    fresh = [ln for ln in lines if ln["line_id"] not in applied]
+    if not fresh and (lines or b.state == "reconciled"):
+        return []                                      # a redelivered report changes nothing
+    lines = fresh
     tol = _tolerance(st, org)
     items = {tid: {"ref": it["ref"], "outstanding": it["amount"] - it["settled"], "date": it["date"], "currency": b.currency}
              for tid, it in b.items.items() if it["state"] in ITEM_OPEN}
@@ -202,6 +204,7 @@ def apply_report(st, now, org, batch_id, raw_lines):
             drafts += _apply_settlement(st, now, org, b, tid, outstanding, got, pf, lid, True)
             drafts += _exc(st, org, batch_id, "partial_remainder", tid, lid, outstanding - got, got, {"line_id": lid})
             stats["partial"] += 1
+            continue                                  # the fee is checked when the item is fully settled
         elif in_tol:
             drafts += _apply_settlement(st, now, org, b, tid, outstanding, got, pf, lid, False)
             stats["matched"] += 1
@@ -211,7 +214,7 @@ def apply_report(st, now, org, batch_id, raw_lines):
             drafts.append(Draft("batch_item_flagged", org, {"batch_id": batch_id, "txn_id": tid, "status": "exception"}))
             stats["exceptions"] += 1
             continue
-        if not within_tolerance(it["fee"], pf, tol):
+        if not within_tolerance(it["fee"], it["provider_fee"] + pf, tol):     # cumulative across partial reports
             drafts += _exc(st, org, batch_id, "fee_mismatch", tid, lid, it["fee"], pf, {"line_id": lid})
             stats["exceptions"] += 1
     for tid in res.unmatched_items:
@@ -281,7 +284,7 @@ def resolve_exception(st, now, org, exc_id, action, note):
             raise ValidationError("accept applies to amount differences only")
         outstanding = it["amount"] - it["settled"]
         got, pf = (0, 0) if x.kind == "partial_remainder" else (x.actual, x.detail.get("fee", 0))
-        drafts += _apply_settlement(st, now, org, b, x.txn_id, outstanding, got, pf, "acc-" + x.id, False)
+        drafts += _apply_settlement(st, now, org, b, x.txn_id, outstanding, got, pf, "acc-" + x.id, False, x.id)
         trigger = "write_off"
     elif action == "compensate":
         if it is None or it["settled"] or x.kind not in ("unmatched_internal", "amount_mismatch", "currency_mismatch"):

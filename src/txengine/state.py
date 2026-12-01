@@ -20,6 +20,7 @@ COLLECTIONS = {
     "batches": Batch, "exceptions": SettlementException, "disputes": Dispute,
 }
 VELOCITY_RETENTION_MS = 24 * 3600 * 1000
+VELOCITY_EXCLUDED = ("rejected", "failed", "cancelled", "expired")   # states that never moved money for the submitter
 TXN_PATCH_KEYS = {"hold_id", "add_entry", "add_settled", "route_index", "provider_ref", "fee", "required_approvals"}
 
 
@@ -73,7 +74,8 @@ class State:
         for lst in self.org_periods.values():
             lst.sort(key=lambda p: p.start)
         for k, t in self.txns.items():
-            self._note_velocity(t)
+            if t.state not in VELOCITY_EXCLUDED:
+                self._note_velocity(t)
             if not fsm.TXN.is_terminal(t.state) and t.state not in ("posted", "partially_settled"):
                 self.live_txns[k] = None
         for k, h in self.holds.items():
@@ -289,6 +291,10 @@ class State:
         t.version += 1
         t.reason = d.get("reason", "")
         self._track_live(key(t.org, t.id), t)
+        if t.state in VELOCITY_EXCLUDED:
+            lst = self.velocity.get(key(t.org, t.request.get("src", "")))
+            if lst is not None:
+                lst[:] = [h for h in lst if h[3] != t.id]
         for pk, pv in d.get("patch", {}).items():
             _need(pk in TXN_PATCH_KEYS, "unknown txn patch key", key=pk)
             if pk == "add_entry":

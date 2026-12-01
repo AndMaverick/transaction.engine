@@ -85,11 +85,16 @@ class Store:
 
     # ---- recovery -------------------------------------------------------
     def open(self) -> State:
-        t0 = time.perf_counter()
         self._check_meta()
-        info = RecoveryInfo()
         rep = self.wal.open()
-        info.truncated_bytes, info.tail_reason = rep.truncated_bytes, rep.tail_reason
+        state = self.rebuild_state()
+        self.info.truncated_bytes, self.info.tail_reason = rep.truncated_bytes, rep.tail_reason
+        return state
+
+    def rebuild_state(self) -> State:
+        """Reconstruct state from the newest valid checkpoint plus the journal suffix."""
+        t0 = time.perf_counter()
+        info = RecoveryInfo()
         state, ckpt_seq = self._load_checkpoint(info)
         info.checkpoint_seq = ckpt_seq
         self._replay_into(state, info)
@@ -183,19 +188,22 @@ class Store:
         return path
 
     # ---- appending --------------------------------------------------------
-    def append(self, state: State, drafts: list, actor: str, ts: int) -> list[dict]:
-        """Seal drafts into hash-chained events and make them durable as one record."""
+    def seal(self, state: State, drafts: list, actor: str, ts: int) -> list[dict]:
+        """Sequence and hash-chain drafts onto the state's head."""
         prev, seq, out = state.head_hash, state.head_seq, []
         for d in drafts:
             seq += 1
             e = ev.seal(d, seq, ts, actor, prev, self.audit_key)
             out.append(e)
             prev = e["hash"]
-        payload = canonical(out)
-        self.hooks.hit("store.before_append", seq=out[0]["seq"])
-        self.wal.append(out[0]["seq"], payload)
-        self.hooks.hit("store.after_append", seq=out[-1]["seq"])
         return out
+
+    def write(self, events: list[dict]) -> None:
+        """Make sealed events durable as one atomic record."""
+        payload = canonical(events)
+        self.hooks.hit("store.before_append", seq=events[0]["seq"])
+        self.wal.append(events[0]["seq"], payload)
+        self.hooks.hit("store.after_append", seq=events[-1]["seq"])
 
     def close(self) -> None:
         self.wal.close()

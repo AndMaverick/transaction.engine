@@ -21,3 +21,14 @@ def env(tmp_path):
         e.engine.close()
     except Exception:
         pass
+
+
+@pytest.fixture
+def penv(tmp_path):
+    from helpers import PayEnv
+    e = PayEnv(tmp_path / "data")
+    yield e
+    try:
+        e.engine.close()
+    except Exception:
+        pass

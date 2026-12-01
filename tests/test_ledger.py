@@ -242,3 +242,17 @@ def test_roles_gate_ledger_operations(env):
         e.place_hold(env.aud, env.org, "h", "a", 1)
     with pytest.raises(Forbidden):
         e.submit(env.aud, env.org, "k", {"kind": "transfer", "src": "a", "dst": "a", "amount": "1.00", "currency": "USD"})
+
+
+@pytest.mark.parametrize("value", ["acct\n", "acct ", "a/b", "", "x" * 65, "\nacct", "ac\x00ct", "é"])
+def test_identifier_validation_is_anchored_strictly(env, value):
+    """Regression D-001: a trailing newline used to satisfy a `$`-anchored identifier pattern."""
+    with pytest.raises(ValidationError):
+        env.engine.open_account(env.admin, env.org, value, "n", "USD", "liability")
+
+
+def test_dates_are_anchored_strictly(env):
+    env.wallet("a")
+    env.wallet("b")
+    with pytest.raises(ValidationError):
+        post(env, "d1", [L("a", "D", 1), L("b", "C", 1)], date="2023-11-14\n")
