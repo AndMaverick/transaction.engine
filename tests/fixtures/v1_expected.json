@@ -1,0 +1,42 @@
+{
+ "balances": {
+  "bank-USD": [
+   4989965,
+   null
+  ],
+  "clearing": [
+   0,
+   null
+  ],
+  "cust": [
+   4982140,
+   0
+  ],
+  "fee-rev": [
+   60,
+   null
+  ],
+  "od": [
+   -500,
+   null
+  ],
+  "peer": [
+   8300,
+   0
+  ],
+  "prov-fee": [
+   35,
+   null
+  ],
+  "writeoff": [
+   0,
+   null
+  ]
+ },
+ "head": {
+  "digest": "883257103e66a5e890385646ad9695de9e755602d9d6d89d94fe93d350c1f524",
+  "hash": "b8231e898afea09e147357d14f36ceb85fa16a92766b46d15c3b254fbe501a1e",
+  "seq": 61
+ },
+ "schema_version": 1
+}
