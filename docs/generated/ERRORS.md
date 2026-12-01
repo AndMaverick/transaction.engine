@@ -6,24 +6,24 @@ Every error that leaves the engine is a subclass of `TxError` with a stable mach
 
 | Code | HTTP status | Class | Meaning |
 |---|---|---|---|
-| `account_restricted` | 422 | `AccountRestricted` | Common base class for all non-exit exceptions. |
-| `rule_violation` | 422 | `BusinessRuleViolation` | Common base class for all non-exit exceptions. |
-| `version_conflict` | 409 | `ConcurrencyConflict` | Common base class for all non-exit exceptions. |
-| `conflict` | 409 | `Conflict` | Common base class for all non-exit exceptions. |
+| `account_restricted` | 422 | `AccountRestricted` | The account is frozen, closed or restricted against this direction. |
+| `rule_violation` | 422 | `BusinessRuleViolation` | A ledger or policy rule refused the operation. |
+| `version_conflict` | 409 | `ConcurrencyConflict` | The supplied expected version no longer matches the record. |
+| `conflict` | 409 | `Conflict` | The request conflicts with current state. |
 | `corruption` | 500 | `CorruptionError` | Persistent data failed an integrity check. |
-| `duplicate_entity` | 409 | `DuplicateEntity` | Common base class for all non-exit exceptions. |
-| `engine_degraded` | 503 | `EngineDegraded` | Common base class for all non-exit exceptions. |
-| `forbidden` | 403 | `Forbidden` | Common base class for all non-exit exceptions. |
-| `idempotency_key_reuse` | 409 | `IdempotencyConflict` | Common base class for all non-exit exceptions. |
-| `illegal_transition` | 409 | `IllegalTransition` | Common base class for all non-exit exceptions. |
-| `insufficient_funds` | 422 | `InsufficientFunds` | Common base class for all non-exit exceptions. |
-| `migration_required` | 503 | `MigrationRequired` | Common base class for all non-exit exceptions. |
-| `not_found` | 404 | `NotFound` | Common base class for all non-exit exceptions. |
-| `period_not_open` | 422 | `PeriodClosed` | Common base class for all non-exit exceptions. |
-| `policy_denied` | 422 | `PolicyDenied` | Common base class for all non-exit exceptions. |
+| `duplicate_entity` | 409 | `DuplicateEntity` | An entity with this identifier already exists with different content. |
+| `engine_degraded` | 503 | `EngineDegraded` | The engine is read-only after a journal failure, or is shutting down. |
+| `forbidden` | 403 | `Forbidden` | The principal is known but lacks the permission for the action. |
+| `idempotency_key_reuse` | 409 | `IdempotencyConflict` | An idempotency key was reused with a different request body. |
+| `illegal_transition` | 409 | `IllegalTransition` | The state machine does not allow this trigger in the current state. |
+| `insufficient_funds` | 422 | `InsufficientFunds` | The debit would take the account below its available balance and overdraft limit. |
+| `migration_required` | 503 | `MigrationRequired` | The data directory uses an older schema; run txe migrate. |
+| `not_found` | 404 | `NotFound` | The entity does not exist, or belongs to an organisation the principal cannot see. |
+| `period_not_open` | 422 | `PeriodClosed` | No open accounting period covers the effective date. |
+| `policy_denied` | 422 | `PolicyDenied` | The organisation's risk policy denied the request. |
 | `provider_error` | 502 | `ProviderError` | Provider call failed. `processed` is True/False when known, None when unknown. |
-| `provider_timeout` | 502 | `ProviderTimeout` | Provider call failed. `processed` is True/False when known, None when unknown. |
+| `provider_timeout` | 502 | `ProviderTimeout` | - |
 | `replay_error` | 500 | `ReplayError` | An event could not be applied to state during replay. |
-| `unauthenticated` | 401 | `Unauthenticated` | Common base class for all non-exit exceptions. |
-| `unbalanced_entry` | 422 | `UnbalancedEntry` | Common base class for all non-exit exceptions. |
-| `validation_error` | 422 | `ValidationError` | Common base class for all non-exit exceptions. |
+| `unauthenticated` | 401 | `Unauthenticated` | The credential is missing, unknown, expired, revoked or belongs to a disabled principal. |
+| `unbalanced_entry` | 422 | `UnbalancedEntry` | The entry lines do not net to zero per currency. |
+| `validation_error` | 422 | `ValidationError` | A request or argument is malformed or out of range; nothing was changed. |

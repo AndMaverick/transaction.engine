@@ -33,6 +33,7 @@ branch = true
 source = ["txengine"]
 parallel = true
 concurrency = ["thread", "multiprocessing"]
+patch = ["subprocess"]
 
 [tool.coverage.report]
 show_missing = true

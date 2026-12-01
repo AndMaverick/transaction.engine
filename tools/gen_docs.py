@@ -87,7 +87,7 @@ def error_reference() -> str:
            "and the HTTP status the service maps it to.\n\n| Code | HTTP status | Class | Meaning |\n|---|---|---|---|\n"]
     for name, cls in sorted(vars(errors).items(), key=lambda kv: kv[0]):
         if inspect.isclass(cls) and issubclass(cls, errors.TxError) and cls is not errors.TxError:
-            doc = (inspect.getdoc(cls) or "").split("\n")[0]
+            doc = (cls.__doc__ or "").strip().split("\n")[0]
             out.append(f"| `{cls.code}` | {cls.http_status} | `{name}` | {doc or '-'} |\n")
     return "".join(out)
 
