@@ -22,7 +22,7 @@ from . import events as ev
 from .canon import GENESIS, canonical, digest, loads_strict, sha256_hex
 from .errors import Conflict, CorruptionError, MigrationRequired, ReplayError, TxError
 from .state import State
-from .wal import WAL, Hooks, _fsync_dir
+from .wal import WAL, Hooks, InjectedCrash, _fsync_dir
 
 CHECKPOINT_FORMAT = 1
 
@@ -39,16 +39,23 @@ class RecoveryInfo:
     head_seq: int = 0
 
 
-def atomic_write(path: str, data: bytes) -> None:
+def atomic_write(path: str, data: bytes, hooks: Hooks | None = None) -> None:
+    """Write-temp, fsync, rename, fsync-directory: readers see the old file or the new one, never a mixture."""
+    hooks = hooks or Hooks()
     d = os.path.dirname(path)
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".tmp-")
     try:
         with os.fdopen(fd, "wb") as f:
+            hooks.hit("atomic.begin", path=path)
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
+        hooks.hit("atomic.tmp_synced", path=path)
         os.replace(tmp, path)
+        hooks.hit("atomic.replaced", path=path)
         _fsync_dir(d)
+    except InjectedCrash:
+        raise                      # a dead process cleans nothing up; recovery removes the stray temp file
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -105,10 +112,18 @@ class Store:
     def open(self, allow_old: bool = False) -> State:
         self._acquire_dir_lock()
         self._check_meta(allow_old)
+        self._remove_stale_temp_files()
         rep = self.wal.open()
         state = self.rebuild_state()
         self.info.truncated_bytes, self.info.tail_reason = rep.truncated_bytes, rep.tail_reason
         return state
+
+    def _remove_stale_temp_files(self) -> None:
+        """Delete temp files left by a crash inside atomic_write; they were never visible under a real name."""
+        for d in (self.path, self.ckpt_dir):
+            for name in os.listdir(d):
+                if name.startswith(".tmp-"):
+                    os.unlink(os.path.join(d, name))
 
     def rebuild_state(self) -> State:
         """Reconstruct state from the newest valid checkpoint plus the journal suffix."""
@@ -201,9 +216,12 @@ class Store:
                "head_hash": state.head_hash, "state_digest": digest(snap), "state": snap}
         self.wal.sync()
         path = os.path.join(self.ckpt_dir, f"ckpt-{state.head_seq:016d}.json")
-        atomic_write(path, canonical(doc))
+        self.hooks.hit("ckpt.begin", seq=state.head_seq)
+        atomic_write(path, canonical(doc), self.hooks)
+        self.hooks.hit("ckpt.written", seq=state.head_seq)
         for _, old in self._ckpt_files()[self.keep_checkpoints:]:
             os.unlink(old)
+        self.hooks.hit("ckpt.pruned", seq=state.head_seq)
         return path
 
     # ---- appending --------------------------------------------------------

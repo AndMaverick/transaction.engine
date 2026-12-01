@@ -192,7 +192,9 @@ class WAL:
         self._fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         self._active_path = path
         self._size = 0
+        self.hooks.hit("wal.segment.created", seq=first_seq, path=path)
         _fsync_dir(self.dir)
+        self.hooks.hit("wal.segment.synced", seq=first_seq, path=path)
 
     # ---- append ---------------------------------------------------
     def _check(self):
@@ -208,13 +210,13 @@ class WAL:
         data = encode_record(seq, payload)
         start = self._size
         try:
-            self.hooks.hit("wal.append.begin", seq=seq)
+            self.hooks.hit("wal.append.begin", seq=seq, path=self._active_path, size=start)
             half = len(data) // 2
             self._write_all(data[:half])
             self.hooks.hit("wal.append.partial", seq=seq)
             self._write_all(data[half:])
             self._size += len(data)
-            self.hooks.hit("wal.append.written", seq=seq)
+            self.hooks.hit("wal.append.written", seq=seq, path=self._active_path, size=self._size)
         except InjectedCrash:
             raise
         except BaseException:
@@ -251,7 +253,7 @@ class WAL:
             self._poisoned = f"fsync failed: {exc}"
             raise EngineDegraded(self._poisoned) from exc
         self._unsynced = 0
-        self.hooks.hit("wal.synced", seq=self.last_seq)
+        self.hooks.hit("wal.synced", seq=self.last_seq, path=self._active_path, size=self._size)
 
     def inspect(self) -> list[dict]:
         """Read-only health report per segment; never modifies a file."""
