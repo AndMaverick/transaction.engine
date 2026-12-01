@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "transaction-engine"
+version = "0.1.0"
+description = "Double-entry ledger and financial transaction processing engine with a verified durable journal"
+readme = "README.md"
+requires-python = ">=3.13"
+license = { file = "LICENSE" }
+authors = [{ name = "AndMaverick LLC" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "hypothesis", "coverage"]
+
+[project.scripts]
+txe = "txengine.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"
+markers = [
+  "slow: long-running verification (large datasets, process kill loops)",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["txengine"]
+parallel = true
+concurrency = ["thread", "multiprocessing"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
