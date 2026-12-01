@@ -1,0 +1,280 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:pypi/coverage@7.18.0",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "coverage",
+      "properties": [
+        {
+          "name": "txe:role",
+          "value": "development and test tooling, not distributed"
+        },
+        {
+          "name": "txe:lock-hashes",
+          "value": "119"
+        }
+      ],
+      "purl": "pkg:pypi/coverage@7.18.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "7.18.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/hypothesis@6.170.27",
+      "licenses": [
+        {
+          "expression": "MPL-2.0"
+        }
+      ],
+      "name": "hypothesis",
+      "properties": [
+        {
+          "name": "txe:role",
+          "value": "development and test tooling, not distributed"
+        },
+        {
+          "name": "txe:lock-hashes",
+          "value": "83"
+        }
+      ],
+      "purl": "pkg:pypi/hypothesis@6.170.27",
+      "scope": "optional",
+      "type": "library",
+      "version": "6.170.27"
+    },
+    {
+      "bom-ref": "pkg:pypi/iniconfig@2.3.1",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "iniconfig",
+      "properties": [
+        {
+          "name": "txe:role",
+          "value": "development and test tooling, not distributed"
+        },
+        {
+          "name": "txe:lock-hashes",
+          "value": "2"
+        }
+      ],
+      "purl": "pkg:pypi/iniconfig@2.3.1",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.3.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/packaging@26.4",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR BSD-2-Clause"
+        }
+      ],
+      "name": "packaging",
+      "properties": [
+        {
+          "name": "txe:role",
+          "value": "development and test tooling, not distributed"
+        },
+        {
+          "name": "txe:lock-hashes",
+          "value": "2"
+        }
+      ],
+      "purl": "pkg:pypi/packaging@26.4",
+      "scope": "optional",
+      "type": "library",
+      "version": "26.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/pluggy@1.7.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "pluggy",
+      "properties": [
+        {
+          "name": "txe:role",
+          "value": "development and test tooling, not distributed"
+        },
+        {
+          "name": "txe:lock-hashes",
+          "value": "2"
+        }
+      ],
+      "purl": "pkg:pypi/pluggy@1.7.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "1.7.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pygments@2.21.0",
+      "licenses": [
+        {
+          "expression": "BSD-2-Clause"
+        }
+      ],
+      "name": "pygments",
+      "properties": [
+        {
+          "name": "txe:role",
+          "value": "development and test tooling, not distributed"
+        },
+        {
+          "name": "txe:lock-hashes",
+          "value": "2"
+        }
+      ],
+      "purl": "pkg:pypi/pygments@2.21.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.21.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/pytest@9.2.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "pytest",
+      "properties": [
+        {
+          "name": "txe:role",
+          "value": "development and test tooling, not distributed"
+        },
+        {
+          "name": "txe:lock-hashes",
+          "value": "2"
+        }
+      ],
+      "purl": "pkg:pypi/pytest@9.2.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "9.2.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/sortedcontainers@2.4.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "sortedcontainers",
+      "properties": [
+        {
+          "name": "txe:role",
+          "value": "development and test tooling, not distributed"
+        },
+        {
+          "name": "txe:lock-hashes",
+          "value": "2"
+        }
+      ],
+      "purl": "pkg:pypi/sortedcontainers@2.4.0",
+      "scope": "optional",
+      "type": "library",
+      "version": "2.4.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [],
+      "ref": "transaction-engine"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/coverage@7.18.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/hypothesis@6.170.27"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/iniconfig@2.3.1"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/packaging@26.4"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/pluggy@1.7.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/pygments@2.21.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/pytest@9.2.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/sortedcontainers@2.4.0"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "transaction-engine",
+      "description": "Double-entry ledger and financial transaction processing engine",
+      "licenses": [
+        {
+          "license": {
+            "name": "Proprietary, all rights reserved (AndMaverick LLC)"
+          }
+        }
+      ],
+      "name": "transaction-engine",
+      "purl": "pkg:pypi/transaction-engine@0.1.0",
+      "supplier": {
+        "name": "AndMaverick LLC"
+      },
+      "type": "application",
+      "version": "0.1.0"
+    },
+    "properties": [
+      {
+        "name": "txe:runtime-dependencies",
+        "value": "none (Python standard library only)"
+      },
+      {
+        "name": "txe:python",
+        "value": ">=3.13"
+      },
+      {
+        "name": "txe:lock-sha256",
+        "value": "5602f4a42f2e099cb2b65cd89df69a5395afbd9e0bd78aca18fe7c346dea3a36"
+      }
+    ],
+    "timestamp": "2026-12-01T23:29:09Z",
+    "tools": {
+      "components": [
+        {
+          "name": "tools/gen_sbom.py",
+          "type": "application",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  },
+  "serialNumber": "urn:uuid:2131f428-c981-5f00-b5bc-fe8f99c00e29",
+  "specVersion": "1.5",
+  "version": 1
+}

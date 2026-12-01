@@ -1,0 +1,53 @@
+# Continuous integration. This workflow has not been executed on a CI runner by the authors; the commands in it are the
+# same commands run locally and recorded in docs/TESTING.md (the Docker job is the one with no local equivalent).
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install pinned development tools
+        run: |
+          python -m pip install --require-hashes -r requirements.lock
+          python -m pip install --no-deps -e .
+      - name: Generated documents and SBOM are current
+        run: |
+          python tools/gen_docs.py --check
+          python tools/gen_sbom.py --check
+      - name: Test suite with line and branch coverage
+        run: |
+          coverage run -m pytest -o addopts="" -q -p no:cacheprovider
+          coverage combine
+          coverage report --precision=1 --fail-under=85
+          coverage xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+      - name: Benchmark smoke run (small scale; verifies invariants, numbers are not recorded)
+        run: python bench/bench.py --scale small --out /tmp/bench-smoke.json
+  image:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t transaction-engine:ci .
+      - name: Initialise, serve and probe readiness
+        run: |
+          docker volume create txci
+          docker run --rm -v txci:/data transaction-engine:ci init --data /data > /dev/null
+          docker run -d --name txe -p 8080:8080 -v txci:/data transaction-engine:ci
+          for i in $(seq 1 30); do curl -sf localhost:8080/readyz && break; sleep 1; done
+          curl -sf localhost:8080/healthz
+          docker stop -t 30 txe

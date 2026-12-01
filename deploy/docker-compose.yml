@@ -1,0 +1,20 @@
+# Single-node deployment. Not exercised in the development environment (no container runtime); see docs/DEPLOYMENT.md.
+# One-time initialisation, which prints the platform administrator token once:
+#   docker compose -f deploy/docker-compose.yml run --rm txe init --data /data
+services:
+  txe:
+    build:
+      context: ..
+    image: transaction-engine:0.1.0
+    command: ["serve", "--data", "/data", "--host", "0.0.0.0", "--port", "8080", "--fsync", "always"]
+    ports:
+      - "127.0.0.1:8080:8080"      # publish on loopback only; put a TLS-terminating proxy in front
+    volumes:
+      - txdata:/data
+    restart: unless-stopped
+    stop_grace_period: 30s          # SIGTERM drains requests, checkpoints and closes the journal
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  txdata:

@@ -163,7 +163,8 @@ class Store:
             evs = loads_strict(payload)
         except TxError as exc:
             raise CorruptionError("WAL record payload is not valid JSON", cause=exc.message) from None
-        if not isinstance(evs, list) or not evs:
+        if not isinstance(evs, list) or not evs or not all(
+                isinstance(e, dict) and isinstance(e.get("seq"), int) and not isinstance(e["seq"], bool) for e in evs):
             raise CorruptionError("WAL record payload is not an event batch")
         return evs
 

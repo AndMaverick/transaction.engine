@@ -55,6 +55,24 @@ def _read(path):
         return ""
 
 
+def fsync_probe(workdir, n=300):
+    """Cost of one 1.5 KB append plus fsync on the benchmark filesystem, the floor under every fsync=always commit."""
+    path = os.path.join(workdir, "fsync-probe")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+    lat = []
+    try:
+        for _ in range(n):
+            t = time.perf_counter()
+            os.write(fd, b"x" * 1500)
+            os.fsync(fd)
+            lat.append(time.perf_counter() - t)
+    finally:
+        os.close(fd)
+        os.unlink(path)
+    lat.sort()
+    return {"samples": n, "p50_ms": round(lat[n // 2] * 1000, 4), "p99_ms": round(lat[int(n * .99)] * 1000, 4)}
+
+
 def environment(workdir):
     cpu = ""
     for line in _read("/proc/cpuinfo").splitlines():
@@ -80,6 +98,7 @@ def environment(workdir):
             "python": sys.version.split()[0], "implementation": platform.python_implementation(),
             "cpu_model": cpu, "cpu_count_logical": os.cpu_count(), "mem_total_mb": mem_kb // 1024,
             "loadavg_start": os.getloadavg(), "workdir_filesystem": fs, "git_head": head,
+            "fsync_probe": fsync_probe(workdir),
             "note": "shared machine: other processes may compete for CPU and disk"}
 
 
@@ -185,12 +204,16 @@ def transfer(e, key, a, b, minor):
                                           "amount": f"{minor // 100}.{minor % 100:02d}", "currency": "USD"})
 
 
-def run_transfers(e, oracle, n, rng, prefix, check_every, lats):
-    """Sequential transfers; the oracle runs every `check_every` operations outside the timed region."""
+def run_transfers(e, oracle, n, rng, prefix, check_every, lats, cpu=None):
+    """Sequential transfers; the oracle runs every `check_every` operations outside the timed region.
+
+    `cpu` (a one-element list) accumulates process CPU seconds spent inside the timed operations: a figure that, unlike
+    wall time, does not grow when other processes compete for the machine."""
     elapsed, done, rejected = 0.0, 0, 0
     for i in range(n):
         a, b = rng.sample(range(WALLETS), 2)
         minor = rng.randrange(1, 5000)
+        c0 = time.process_time()
         t0 = time.perf_counter()
         try:
             transfer(e, f"{prefix}-{i}", a, b, minor)
@@ -198,6 +221,8 @@ def run_transfers(e, oracle, n, rng, prefix, check_every, lats):
         except TxError:
             rejected += 1
         dt = time.perf_counter() - t0
+        if cpu is not None:
+            cpu[0] += time.process_time() - c0
         elapsed += dt
         lats.append(dt)
         if check_every and (i + 1) % check_every == 0:
@@ -209,20 +234,20 @@ def run_transfers(e, oracle, n, rng, prefix, check_every, lats):
 def bench_transfers(work, scale):
     """Sequential transfer throughput and latency under each fsync policy."""
     out = {}
-    for mode, base in (("never", 6000), ("batch", 6000), ("always", 1500)):
+    for mode, base in (("never", 20000), ("batch", 20000), ("always", 5000)):
         n = max(50, int(base * scale))
         path = os.path.join(work, f"transfers-{mode}")
         e, plat = make_engine(path, mode)
         oracle = Oracle(e, plat, WALLETS * OPENING)
         oracle.check("start", deep=True)
-        rng, lats = random.Random(11), []
+        rng, lats, cpu = random.Random(11), [], [0.0]
         seq0, wal0 = e.state.head_seq, wal_bytes(path)
-        el, done, rej = run_transfers(e, oracle, n, rng, "t", max(1, n // 5), lats)
+        el, done, rej = run_transfers(e, oracle, n, rng, "t", max(1, n // 5), lats, cpu)
         events = e.state.head_seq - seq0
         wal = wal_bytes(path) - wal0
         oracle.check("end", deep=True)
         out[mode] = {"operations": n, "committed": done, "rejected_by_rule": rej, "seconds": round(el, 3),
-                     "ops_per_s": round(n / el, 1), "events": events, "events_per_s": round(events / el, 1),
+                     "ops_per_s": round(n / el, 1), "cpu_seconds": round(cpu[0], 3), "ops_per_cpu_second": round(n / cpu[0], 1), "events": events, "events_per_s": round(events / el, 1),
                      "wal_bytes": wal, "wal_bytes_per_op": round(wal / n, 1), "latency": lat_summary(lats),
                      "oracle_checks": oracle.checks, "oracle_seconds_excluded": round(oracle.seconds, 3)}
         e.close()
@@ -235,7 +260,7 @@ def bench_idempotent_replay(work, scale):
     path = os.path.join(work, "idem")
     e, plat = make_engine(path, "never")
     oracle = Oracle(e, plat, WALLETS * OPENING)
-    n = max(50, int(3000 * scale))
+    n = max(50, int(10000 * scale))
     transfer(e, "same", 0, 1, 100)
     head = e.head()
     lats = []
@@ -257,7 +282,7 @@ def bench_idempotent_replay(work, scale):
 def bench_concurrent(work, scale):
     """N threads submitting transfers against one engine (a single commit lock serialises commits)."""
     out = {}
-    total = max(200, int(4000 * scale))
+    total = max(200, int(8000 * scale))
     for mode in ("never", "batch"):
         res = {}
         for threads in (1, 2, 4, 8):
@@ -275,8 +300,9 @@ def bench_concurrent(work, scale):
                 ll = []
                 try:
                     for i in range(per):
-                        a, b = rng.sample(range(WALLETS), 2)      # overlapping accounts across threads
-                        key = f"c{tid}-{i}" if i % 10 else f"shared-{i}"   # every tenth key is shared by all threads
+                        shared = i % 10 == 0          # every tenth key is shared by all threads, with an identical body
+                        a, b = random.Random(i).sample(range(WALLETS), 2) if shared else rng.sample(range(WALLETS), 2)
+                        key = f"shared-{i}" if shared else f"c{tid}-{i}"
                         s = time.perf_counter()
                         try:
                             _, dup = transfer(e, key, a, b, 100 + (i % 7))
@@ -292,18 +318,25 @@ def bench_concurrent(work, scale):
                     lats.extend(ll)
 
             ts = [threading.Thread(target=worker, args=(t,)) for t in range(threads)]
+            c0 = time.process_time()
             t0 = time.perf_counter()
             for t in ts:
                 t.start()
             for t in ts:
                 t.join()
             el = time.perf_counter() - t0
+            cpu = time.process_time() - c0
             if errors:
                 raise InvariantViolation(f"worker errors: {errors[:2]}")
             oracle.check(f"concurrent {mode} x{threads}", deep=True)
+            shared_n = len(range(0, per, 10))
+            expected_unique = threads * (per - shared_n) + shared_n
+            if len(e.state.txns) != expected_unique or counts["ok"] != expected_unique or counts["rejected"]:
+                raise InvariantViolation(f"exactly-once violated: txns {len(e.state.txns)} expected {expected_unique} counts {counts}")
             ops = per * threads
             res[str(threads)] = {"operations": ops, "seconds": round(el, 3), "ops_per_s": round(ops / el, 1),
-                                 "committed": counts["ok"], "duplicate_keys": counts["dup"], "rejected_by_rule": counts["rejected"],
+                                 "cpu_seconds": round(cpu, 3), "ops_per_cpu_second": round(ops / cpu, 1), "committed": counts["ok"], "idempotent_replays": counts["dup"], "refused": counts["rejected"],
+                                 "distinct_transactions_in_ledger": expected_unique,
                                  "latency": lat_summary(lats), "events": e.state.head_seq}
             e.close()
             shutil.rmtree(path, ignore_errors=True)
@@ -324,7 +357,7 @@ def bench_settlement(work, scale):
     path = os.path.join(work, "settle")
     e, plat = make_pay_engine(path, "never")
     oracle = Oracle(e, plat)               # wallet total is not constant once fees are charged; zero-sum and journal checks still apply
-    n = max(40, int(1500 * scale))
+    n = max(40, int(3000 * scale))
     rng = random.Random(21)
     lats = []
     t0 = time.perf_counter()
@@ -370,7 +403,7 @@ def bench_reconciliation(work, scale):
     path = os.path.join(work, "recon")
     e, plat = make_pay_engine(path, "never")
     oracle = Oracle(e, plat)
-    n = max(60, int(1200 * scale))
+    n = max(60, int(3000 * scale))
     for i in range(n):
         e.submit("ops", "bench", f"p{i}", {"kind": "payment", "src": f"w{i % WALLETS:03d}", "amount": f"{10 + i % 90}.00",
                                           "currency": "USD", "destination": {"country": "US", "reference": f"dest-{i}"}})
@@ -406,7 +439,6 @@ def bench_reconciliation(work, scale):
         raise InvariantViolation("redelivered report changed the journal")
     # resolve every open exception and finalize
     s = time.perf_counter()
-    resolved = 0
     for x in exc:
         try:
             e.investigate_exception("ops", "bench", x["id"])
@@ -419,7 +451,7 @@ def bench_reconciliation(work, scale):
                                                                   "duplicated": k, "returned": k, "unknown_lines": k},
             "reconcile_seconds": round(t_rec, 4), "items_per_s": round(len(refs) / t_rec, 1),
             "redelivery_seconds_no_effect": round(t_redo, 4), "exceptions_raised": len(exc), "exception_kinds": kinds,
-            "batch_state_after": rep.get("state"), "investigate_seconds": round(t_inv, 4), "resolved": resolved,
+            "batch_state_after": rep.get("state"), "investigate_seconds": round(t_inv, 4),
             "oracle_checks": oracle.checks}
 
 
@@ -427,7 +459,7 @@ def bench_persistence(work, scale):
     """Journal persistence: verification, checkpoint and backup costs on a seeded dataset."""
     from txengine.synth import build
     path = os.path.join(work, "persist")
-    n = max(300, int(6000 * scale))
+    n = max(300, int(20000 * scale))
     s = time.perf_counter()
     summ = build(path, seed=5, orgs=2, accounts_per_org=40, transfers=n, payments=n // 20, fsync="never")
     t_build = time.perf_counter() - s
@@ -488,7 +520,7 @@ def bench_recovery(work, scale):
     """Time to open a store after an unclean stop: full replay, checkpoint-assisted, and after real SIGKILL."""
     out = {}
     from txengine.synth import build
-    for label, n, ck in (("replay_only", max(300, int(8000 * scale)), 0), ("with_checkpoints", max(300, int(8000 * scale)), 2000)):
+    for label, n, ck in (("replay_only", max(300, int(20000 * scale)), 0), ("with_checkpoints", max(300, int(20000 * scale)), 5000 if scale >= 1 else 400)):
         path = os.path.join(work, f"rec-{label}")
         summ = build(path, seed=9, orgs=2, accounts_per_org=40, transfers=n, payments=n // 20, fsync="never", checkpoint_every=ck)
         # an unclean stop: drop handles without close, so no final checkpoint is written
@@ -646,9 +678,50 @@ def bench_http(work, scale):
         shutil.rmtree(path, ignore_errors=True)
 
 
+MEM_CHILD = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+from txengine import Engine
+
+
+def rss_kb():                                  # current resident set (VmRSS); ru_maxrss is inherited across fork and exec
+    for line in open("/proc/self/status"):
+        if line.startswith("VmRSS"):
+            return int(line.split()[1])
+
+
+base = rss_kb()
+if len(sys.argv) > 2:
+    e = Engine(sys.argv[2])
+    after = rss_kb()
+    print(base, after, e.state.head_seq, len(e.state.accounts), len(e.state.entries), len(e.state.txns))
+    e.close()
+else:
+    print(base)
+"""
+
+
+def bench_memory(work, scale):
+    """Resident memory needed to hold a journal's state in memory (resident set of a fresh process after it opens the dataset, minus its resident set before)."""
+    from txengine.synth import build
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
+    base = int(subprocess.run([sys.executable, "-c", MEM_CHILD, src], capture_output=True, text=True, check=True).stdout.split()[0])
+    out = {"python_baseline_kb": base, "datasets": []}
+    for n in sorted({max(300, int(5000 * scale)), max(600, int(20000 * scale))}):
+        path = os.path.join(work, f"mem-{n}")
+        summ = build(path, seed=13, orgs=2, accounts_per_org=40, transfers=n, payments=n // 20, fsync="never")
+        r = subprocess.run([sys.executable, "-c", MEM_CHILD, src, path], capture_output=True, text=True, check=True).stdout.split()
+        b, after, seq, accts, entries, txns = (int(x) for x in r)
+        out["datasets"].append({"events": seq, "accounts": accts, "entries": entries, "transactions": txns,
+                                "rss_after_open_kb": after, "state_kb_above_baseline": after - b,
+                                "bytes_per_event": round((after - b) * 1024 / seq, 1), "wal_bytes": wal_bytes(path)})
+        shutil.rmtree(path, ignore_errors=True)
+    return out
+
+
 WORKLOADS = {"transfers": bench_transfers, "idempotent": bench_idempotent_replay, "concurrent": bench_concurrent,
              "settlement": bench_settlement, "reconciliation": bench_reconciliation, "persistence": bench_persistence,
-             "recovery": bench_recovery, "http": bench_http}
+             "recovery": bench_recovery, "memory": bench_memory, "http": bench_http}
 
 
 def main(argv=None):

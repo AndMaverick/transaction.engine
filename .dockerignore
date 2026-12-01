@@ -1,0 +1,11 @@
+.git
+.venv
+.hypothesis
+.pytest_cache
+.coverage*
+htmlcov
+**/__pycache__
+data
+bench/work
+tests
+docs

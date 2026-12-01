@@ -149,3 +149,22 @@ def test_version_and_usage(capsys):
     with pytest.raises(SystemExit) as ex:
         main([])
     assert ex.value.code == 2
+
+
+def test_audit_is_read_only_and_works_beside_a_live_writer(data, capsys):
+    """Regression D-012: `txe audit` used to open the WAL for writing, which truncates a torn tail and would race a live writer."""
+    d, token = data
+    tid, head = populate(d, token)
+    seg = os.path.join(d, "wal", sorted(os.listdir(os.path.join(d, "wal")))[-1])
+    with open(seg, "ab") as f:
+        f.write(b"TXW1\x00\x00\x00")                                   # the start of a record that has not finished being written
+    size, mtime = os.path.getsize(seg), os.stat(seg).st_mtime_ns
+    from txengine.store import Store
+    holder = Store(d)
+    holder._acquire_dir_lock()
+    try:
+        code, trail, _ = jrun(capsys, "audit", "--data", d, "--org", "acme", "--kind", "txn", "--id", tid)
+    finally:
+        holder.close()
+    assert code == 0 and trail
+    assert os.path.getsize(seg) == size and os.stat(seg).st_mtime_ns == mtime     # untouched, torn bytes included

@@ -1,0 +1,22 @@
+# systemd unit for a bare-metal or VM install. Adjust paths and the service account. Not exercised in the development environment.
+[Unit]
+Description=transaction.engine service
+After=network.target
+
+[Service]
+User=txe
+Group=txe
+ExecStart=/opt/txe/.venv/bin/txe serve --data /var/lib/txe --host 127.0.0.1 --port 8080 --fsync always
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+StateDirectory=txe
+StateDirectoryMode=0700
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/txe
+
+[Install]
+WantedBy=multi-user.target

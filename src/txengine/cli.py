@@ -91,12 +91,9 @@ def cmd_migrate(a):
 def cmd_audit(a):
     from .integrity import audit_trail, reconstruct_txn
     from .store import Store
-    s = Store(a.data, audit_key=_key(a.audit_key_file))
-    s.wal.open()
-    try:
-        _emit(reconstruct_txn(s, a.org, a.id) if a.kind == "txn-history" else audit_trail(s, a.org, a.kind, a.id))
-    finally:
-        s.close()
+    s = Store(a.data, audit_key=_key(a.audit_key_file))      # read-only: never opens the WAL for writing, takes no lock,
+    s._check_meta(allow_old=True)                            # and never truncates a tail that a live writer may be appending to
+    _emit(reconstruct_txn(s, a.org, a.id) if a.kind == "txn-history" else audit_trail(s, a.org, a.kind, a.id))
 
 
 def cmd_synth(a):
