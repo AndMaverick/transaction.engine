@@ -14,6 +14,20 @@ from .providers import ReportFaults, SimulatedProvider
 START_MS = 1_700_000_000_000          # 2023-11-14, synthetic clock origin
 
 
+class SeededTokens:
+    """Predictable credentials so that one seed always yields one byte-identical journal. SYNTHETIC DATA ONLY: never use for real tokens."""
+
+    def __init__(self, seed: int):
+        self._rng = random.Random(seed ^ 0x5EED)
+
+    def token_hex(self, n: int) -> str:
+        return self._rng.randbytes(n).hex()
+
+    def token_urlsafe(self, n: int) -> str:
+        import base64
+        return base64.urlsafe_b64encode(self._rng.randbytes(n)).rstrip(b"=").decode()
+
+
 def build(path: str, seed: int = 1, orgs: int = 2, accounts_per_org: int = 20, transfers: int = 500, payments: int = 50,
           fsync: str = "never", checkpoint_every: int = 0, segment_bytes: int = 8 * 1024 * 1024) -> dict:
     """Create a synthetic multi-organisation dataset in `path`; returns summary counters."""
@@ -21,7 +35,8 @@ def build(path: str, seed: int = 1, orgs: int = 2, accounts_per_org: int = 20, t
     clock = ManualClock(START_MS)
     providers = {"alpha": SimulatedProvider("alpha", seed=seed, fee={"bps": 30, "fixed": 5}),
                  "beta": SimulatedProvider("beta", seed=seed + 1, fee={"bps": 40})}
-    e = Engine(path, clock=clock, providers=providers, fsync=fsync, checkpoint_every=checkpoint_every, segment_bytes=segment_bytes)
+    e = Engine(path, clock=clock, providers=providers, fsync=fsync, checkpoint_every=checkpoint_every, segment_bytes=segment_bytes,
+               token_source=SeededTokens(seed))
     summary = {"seed": seed, "orgs": orgs, "transfers_submitted": 0, "payments_submitted": 0, "states": {}}
     plat = e.authenticate(e.bootstrap())
     org_ids = [f"synth-org-{i + 1}" for i in range(orgs)]

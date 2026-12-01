@@ -148,3 +148,95 @@ def test_random_transfer_scripts_survive_a_crash_at_any_hit(data, tmp_path_facto
     assert e2.check_invariants(cl.PLATFORM) == []
     e2.close()
     shutil.rmtree(root, ignore_errors=True)
+
+
+# ---- backup and restore are crash-safe: the destination appears complete or not at all -------------
+class CrashOn(cl.Hooks):
+    def __init__(self, point):
+        self.point = point
+
+    def hit(self, point, **ctx):
+        if point == self.point:
+            raise cl.InjectedCrash(point)
+
+
+@pytest.mark.parametrize("point", ["backup.copied", "atomic.begin", "atomic.tmp_synced", "atomic.replaced", "publish.before_rename",
+                                   "publish.renamed"])
+def test_a_crash_during_backup_never_leaves_a_half_written_backup_at_the_destination(recorded, tmp_path, point):
+    from txengine.store import restore
+    d = str(tmp_path / "live")
+    cl.copy_base(recorded["base"], d)
+    clock = ManualClock()
+    hooks = CrashOn(point)
+    hooks.point = "never"                                       # arm after the workload so only the backup is interrupted
+    e = cl.open_engine(d, clock, cl.make_providers(), hooks=hooks)
+    cl.run_ops(e, clock, recorded["ops"])
+    head = e.head()
+    hooks.point = point
+    dest = str(tmp_path / "bk")
+    with pytest.raises(cl.InjectedCrash):
+        e.backup(cl.PLATFORM, dest)
+    e.abandon()
+    if os.path.exists(dest) and os.listdir(dest):               # only possible after the atomic rename: then it must be whole
+        assert point == "publish.renamed"
+        assert restore(dest, str(tmp_path / "r0"))["head_seq"] == head["seq"]
+    else:
+        assert not os.path.exists(os.path.join(dest, "MANIFEST.json"))
+    e2 = cl.open_engine(d, clock, cl.make_providers())          # the live engine recovers and a fresh attempt succeeds
+    if os.path.exists(dest):
+        shutil.rmtree(dest)
+    m = e2.backup(cl.PLATFORM, dest)
+    assert m["head_seq"] == head["seq"] and e2.head() == head
+    assert restore(dest, str(tmp_path / "r1"))["state_digest"] == head["digest"]
+    e2.close()
+
+
+@pytest.mark.parametrize("point", ["restore.copied", "restore.verified", "publish.before_rename", "publish.renamed"])
+def test_a_crash_during_restore_never_leaves_something_that_opens_as_data(recorded, tmp_path, point):
+    from txengine.store import restore
+    d = str(tmp_path / "live")
+    cl.copy_base(recorded["base"], d)
+    clock = ManualClock()
+    e = cl.open_engine(d, clock, cl.make_providers())
+    cl.run_ops(e, clock, recorded["ops"])
+    head = e.head()
+    bk = str(tmp_path / "bk")
+    e.backup(cl.PLATFORM, bk)
+    e.close()
+    dest = str(tmp_path / "restored")
+    with pytest.raises(cl.InjectedCrash):
+        restore(bk, dest, hooks=CrashOn(point))
+    if os.path.exists(dest):                                    # present only after the atomic rename, and then complete
+        assert point == "publish.renamed"
+        e3 = cl.open_engine(dest, ManualClock(), cl.make_providers(), fsync="never")
+        assert e3.head() == head
+        e3.close()
+        shutil.rmtree(dest)
+    r = restore(bk, dest)                                       # a retry cleans the scratch directory and succeeds
+    assert r["state_digest"] == head["digest"] and not os.path.exists(dest + ".partial")
+
+
+def test_a_failed_restore_leaves_no_destination_behind(recorded, tmp_path):
+    from txengine.errors import CorruptionError
+    from txengine.store import restore
+    d = str(tmp_path / "live")
+    cl.copy_base(recorded["base"], d)
+    clock = ManualClock()
+    e = cl.open_engine(d, clock, cl.make_providers())
+    cl.run_ops(e, clock, recorded["ops"])
+    bk = str(tmp_path / "bk")
+    e.backup(cl.PLATFORM, bk)
+    e.close()
+    seg = os.path.join(bk, "wal", sorted(os.listdir(os.path.join(bk, "wal")))[0])
+    with open(seg, "r+b") as f:
+        f.seek(40)
+        f.write(b"\xff")
+    dest = str(tmp_path / "restored")
+    with pytest.raises(CorruptionError):
+        restore(bk, dest)
+    assert not os.path.exists(dest) and not os.path.exists(dest + ".partial")
+    os.makedirs(dest)
+    open(os.path.join(dest, "x"), "w").close()
+    with pytest.raises(CorruptionError):
+        restore(bk, dest)                                       # a non-empty destination is refused and untouched
+    assert os.listdir(dest) == ["x"]

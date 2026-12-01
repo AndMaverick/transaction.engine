@@ -62,6 +62,27 @@ def atomic_write(path: str, data: bytes, hooks: Hooks | None = None) -> None:
         raise
 
 
+def _stage_dir(dest: str) -> str:
+    """A scratch sibling of `dest`; the real destination only ever appears complete (rename is atomic)."""
+    if os.path.exists(dest) and os.listdir(dest):
+        raise CorruptionError("destination must be empty", dest=dest)
+    stage = os.path.abspath(dest).rstrip("/") + ".partial"
+    if os.path.exists(stage):
+        shutil.rmtree(stage)               # leftover of an interrupted earlier attempt; never a real destination
+    os.makedirs(stage)
+    return stage
+
+
+def _publish_dir(stage: str, dest: str, hooks: Hooks | None = None) -> None:
+    hooks = hooks or Hooks()
+    if os.path.isdir(dest):
+        os.rmdir(dest)                     # empty by the check in _stage_dir
+    hooks.hit("publish.before_rename", dest=dest)
+    os.rename(stage, dest)
+    _fsync_dir(os.path.dirname(os.path.abspath(dest)))
+    hooks.hit("publish.renamed", dest=dest)
+
+
 class Store:
     def __init__(self, path: str, fsync: str = "always", segment_bytes: int = 8 * 1024 * 1024, audit_key: bytes | None = None,
                  hooks: Hooks | None = None, keep_checkpoints: int = 3, batch_every: int = 64):
@@ -273,21 +294,32 @@ class Store:
 
     # ---- backup / restore ----------------------------------------------------------
     def backup(self, dest: str, state: State) -> dict:
-        """Copy a consistent, self-describing backup. The caller holds the commit lock."""
-        if os.path.exists(dest) and os.listdir(dest):
-            raise CorruptionError("backup destination must be empty")
-        self.wal.sync()
-        os.makedirs(os.path.join(dest, "wal"), exist_ok=True)
-        os.makedirs(os.path.join(dest, "checkpoints"), exist_ok=True)
-        files = {}
-        for _, p in self.wal.segments():
-            files["wal/" + os.path.basename(p)] = self._copy_prefix(p, os.path.join(dest, "wal", os.path.basename(p)), state)
-        shutil.copy2(self._meta_path(), os.path.join(dest, "meta.json"))
-        manifest = {"format": "txengine-backup-1", "schema_version": ev.SCHEMA_VERSION, "head_seq": state.head_seq,
-                    "head_hash": state.head_hash, "state_digest": state.digest(), "files": files,
-                    "created_ms": int(time.time() * 1000)}
-        atomic_write(os.path.join(dest, "MANIFEST.json"), canonical(manifest))
-        return manifest
+        """Copy a consistent, self-describing backup. The caller holds the commit lock.
+
+        The backup is assembled in `<dest>.partial` and renamed into place as the last step, so `dest`
+        either does not exist (or is still empty) or holds a complete backup with its manifest.
+        """
+        stage = _stage_dir(dest)
+        try:
+            self.wal.sync()
+            os.makedirs(os.path.join(stage, "wal"), exist_ok=True)
+            os.makedirs(os.path.join(stage, "checkpoints"), exist_ok=True)
+            files = {}
+            for _, p in self.wal.segments():
+                files["wal/" + os.path.basename(p)] = self._copy_prefix(p, os.path.join(stage, "wal", os.path.basename(p)), state)
+            self.hooks.hit("backup.copied")
+            shutil.copy2(self._meta_path(), os.path.join(stage, "meta.json"))
+            manifest = {"format": "txengine-backup-1", "schema_version": ev.SCHEMA_VERSION, "head_seq": state.head_seq,
+                        "head_hash": state.head_hash, "state_digest": state.digest(), "files": files,
+                        "created_ms": int(time.time() * 1000)}
+            atomic_write(os.path.join(stage, "MANIFEST.json"), canonical(manifest), self.hooks)
+            _publish_dir(stage, dest, self.hooks)
+            return manifest
+        except InjectedCrash:
+            raise
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
 
     def _copy_prefix(self, src: str, dst: str, state: State) -> str:
         """Copy only whole records that are at or below the state's head (excludes any unapplied tail)."""
@@ -325,51 +357,64 @@ def migrate(path: str, audit_key: bytes | None = None) -> dict:
         st.close()
 
 
-def restore(backup_dir: str, dest: str, until_seq: int | None = None, audit_key: bytes | None = None) -> dict:
+def restore(backup_dir: str, dest: str, until_seq: int | None = None, audit_key: bytes | None = None, hooks: Hooks | None = None) -> dict:
     """Restore a backup into an empty directory after verifying every file and the hash chain.
 
     `until_seq` performs point-in-time recovery: the journal is cut at the last
-    record boundary at or below that sequence number.
+    record boundary at or below that sequence number. The data directory is built in
+    `<dest>.partial`, fully replayed and verified, and only then renamed to `dest`, so
+    an interrupted or failed restore never leaves something that could be opened as data.
     """
+    hooks = hooks or Hooks()
     mpath = os.path.join(backup_dir, "MANIFEST.json")
     if not os.path.exists(mpath):
         raise CorruptionError("backup has no manifest")
     with open(mpath, "rb") as f:
         manifest = loads_strict(f.read())
-    if os.path.exists(dest) and os.listdir(dest):
-        raise CorruptionError("restore destination must be empty")
     for rel, expected in manifest["files"].items():
         with open(os.path.join(backup_dir, rel), "rb") as f:
             if sha256_hex(f.read()) != expected:
                 raise CorruptionError("backup file checksum mismatch", file=rel)
-    os.makedirs(os.path.join(dest, "wal"), exist_ok=True)
-    os.makedirs(os.path.join(dest, "checkpoints"), exist_ok=True)
-    shutil.copy2(os.path.join(backup_dir, "meta.json"), os.path.join(dest, "meta.json"))
-    from .wal import encode_record, scan_buffer
-    kept = 0
-    for rel in sorted(manifest["files"]):
-        with open(os.path.join(backup_dir, rel), "rb") as f:
-            buf = f.read()
-        records, _, _, _ = scan_buffer(buf)
-        out = bytearray()
-        for seq, payload in records:
-            if until_seq is not None:
-                last = loads_strict(payload)[-1]["seq"]
-                if last > until_seq:
-                    break
-            out += encode_record(seq, payload)
-            kept += 1
-        if out or until_seq is None:
-            with open(os.path.join(dest, rel), "wb") as g:
-                g.write(out)
-                g.flush()
-                os.fsync(g.fileno())
-    _fsync_dir(os.path.join(dest, "wal"))
-    st = Store(dest, audit_key=audit_key)
-    state = st.open(allow_old=True)   # replays and verifies the entire chain
-    result = {"head_seq": state.head_seq, "head_hash": state.head_hash, "records": kept, "state_digest": state.digest(),
-              "manifest_head_seq": manifest["head_seq"], "point_in_time": until_seq is not None}
-    if until_seq is None and (state.head_seq != manifest["head_seq"] or state.digest() != manifest["state_digest"]):
-        raise CorruptionError("restored state does not match the manifest")
-    st.close()
-    return result
+    stage = _stage_dir(dest)
+    try:
+        os.makedirs(os.path.join(stage, "wal"), exist_ok=True)
+        os.makedirs(os.path.join(stage, "checkpoints"), exist_ok=True)
+        shutil.copy2(os.path.join(backup_dir, "meta.json"), os.path.join(stage, "meta.json"))
+        from .wal import encode_record, scan_buffer
+        kept = 0
+        for rel in sorted(manifest["files"]):
+            with open(os.path.join(backup_dir, rel), "rb") as f:
+                buf = f.read()
+            records, _, _, _ = scan_buffer(buf)
+            out = bytearray()
+            for seq, payload in records:
+                if until_seq is not None:
+                    last = loads_strict(payload)[-1]["seq"]
+                    if last > until_seq:
+                        break
+                out += encode_record(seq, payload)
+                kept += 1
+            if out or until_seq is None:
+                with open(os.path.join(stage, rel), "wb") as g:
+                    g.write(out)
+                    g.flush()
+                    os.fsync(g.fileno())
+        _fsync_dir(os.path.join(stage, "wal"))
+        hooks.hit("restore.copied")
+        st = Store(stage, audit_key=audit_key)
+        try:
+            state = st.open(allow_old=True)   # replays and verifies the entire chain
+            result = {"head_seq": state.head_seq, "head_hash": state.head_hash, "records": kept, "state_digest": state.digest(),
+                      "manifest_head_seq": manifest["head_seq"], "point_in_time": until_seq is not None}
+            if until_seq is None and (state.head_seq != manifest["head_seq"] or state.digest() != manifest["state_digest"]):
+                raise CorruptionError("restored state does not match the manifest")
+        finally:
+            st.close()
+        hooks.hit("restore.verified")
+        _publish_dir(stage, dest, hooks)
+        return result
+    except InjectedCrash:
+        raise
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise

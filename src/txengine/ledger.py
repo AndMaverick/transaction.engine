@@ -58,9 +58,10 @@ def open_account(st, org, account_id, name, currency, type_, parent=None, overdr
     if overdraft_limit is not None and (isinstance(overdraft_limit, bool) or not isinstance(overdraft_limit, int)
                                         or not 0 <= overdraft_limit <= 10**15):
         raise ValidationError("overdraft_limit must be null (unlimited) or a non-negative integer of minor units")
-    tags = dict(tags or {})
-    if len(tags) > 16 or any(not isinstance(k, str) or not isinstance(v, str) or len(k) > 40 or len(v) > 120 for k, v in tags.items()):
+    tags = {} if tags is None else tags
+    if not isinstance(tags, dict) or len(tags) > 16 or any(not isinstance(k, str) or not isinstance(v, str) or len(k) > 40 or len(v) > 120 for k, v in tags.items()):
         raise ValidationError("tags must be at most 16 short string pairs")
+    tags = dict(tags)
     data = {"account_id": account_id, "name": name, "currency": currency, "type": type_, "parent_id": parent,
             "overdraft_limit": overdraft_limit, "tags": tags}
     existing = st.accounts.get(key(org, account_id))

@@ -24,6 +24,13 @@ def check_org(value) -> str:
     return value
 
 
+def check_int(value, what: str, lo: int, hi: int) -> int:
+    """A bounded integer argument (bool is not an integer here)."""
+    if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
+        raise ValidationError(f"{what} must be an integer between {lo} and {hi}")
+    return value
+
+
 def key(org: str, ident: str) -> str:
     """Storage key. Ids are unique per organisation, never across organisations."""
     return f"{org}/{ident}"

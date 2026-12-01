@@ -12,11 +12,12 @@ import threading
 import time
 
 from . import authz, disputes, ledger, risk, routing, settlement, txn as txnmod, views
+from .argcheck import ID, OPT_ID, OPT_ORG, OPT_STR, ORG, PRINCIPAL, STR, validated
 from .clock import SystemClock
 from .errors import (CorruptionError, EngineDegraded, Forbidden, NotFound, TxError, Unauthenticated, ValidationError)
 from .events import Draft
 from .metrics import Metrics
-from .model import check_id, check_org, key
+from .model import check_id, check_int, check_org, key
 from .state import State
 from .store import Store
 
@@ -26,10 +27,11 @@ SYSTEM = "system"
 class Engine:
     def __init__(self, path: str, clock=None, providers: dict | None = None, fsync: str = "always",
                  segment_bytes: int = 8 * 1024 * 1024, audit_key: bytes | None = None, hooks=None,
-                 checkpoint_every: int = 0, keep_checkpoints: int = 3, batch_every: int = 64):
+                 checkpoint_every: int = 0, keep_checkpoints: int = 3, batch_every: int = 64, token_source=None):
         self.clock = clock or SystemClock()
         self.providers = dict(providers or {})
         self.metrics = Metrics()
+        self._tokens = token_source or secrets      # synthetic datasets inject a seeded source; production uses the OS CSPRNG
         self.checkpoint_every = checkpoint_every
         self._lock = threading.RLock()
         self._degraded: str | None = None
@@ -131,13 +133,14 @@ class Engine:
             return self._issue_token(principal_id, None, "bootstrap", now)
 
     def _issue_token(self, principal_id, ttl_ms, actor, now) -> str:
-        token_id = "k-" + secrets.token_hex(6)
-        secret = secrets.token_urlsafe(32)
+        token_id = "k-" + self._tokens.token_hex(6)
+        secret = self._tokens.token_urlsafe(32)
         self._append([Draft("token_issued", None, {"token_id": token_id, "principal_id": principal_id,
                                                    "token_hash": hashlib.sha256(secret.encode()).hexdigest(),
                                                    "expires_ms": None if ttl_ms is None else now + ttl_ms})], actor, now)
         return f"{token_id}.{secret}"
 
+    @validated(principal=PRINCIPAL)
     def create_org(self, principal: str, org_id: str, name: str) -> dict:
         check_org(org_id)
         if not isinstance(name, str) or not 1 <= len(name) <= 120:
@@ -150,6 +153,7 @@ class Engine:
         self._exec(principal, "org.create", None, plan)
         return {"org_id": org_id, "name": name}
 
+    @validated(principal=PRINCIPAL, org_id=OPT_ORG)
     def create_principal(self, principal: str, org_id: str | None, principal_id: str, roles: list) -> dict:
         check_id(principal_id, "principal_id")
         if not isinstance(roles, list) or not roles or any(r not in authz.ALL_ROLES for r in roles):
@@ -174,6 +178,7 @@ class Engine:
         self._exec(principal, "principal.create", org_id, plan)
         return {"principal_id": principal_id, "org_id": org_id, "roles": sorted(set(roles))}
 
+    @validated(principal=PRINCIPAL, principal_id=ID)
     def issue_token(self, principal: str, principal_id: str, ttl_ms: int | None = None) -> str:
         with self._lock:
             self._writable()
@@ -187,6 +192,7 @@ class Engine:
                 raise ValidationError("ttl_ms must be a positive integer")
             return self._issue_token(principal_id, ttl_ms, principal, self._now())
 
+    @validated(principal=PRINCIPAL, token_id=ID)
     def revoke_token(self, principal: str, token_id: str) -> None:
         with self._lock:
             self._writable()
@@ -198,6 +204,7 @@ class Engine:
             if not tok.revoked:
                 self._append([Draft("token_revoked", None, {"token_id": token_id})], principal, self._now())
 
+    @validated(principal=PRINCIPAL, principal_id=ID)
     def disable_principal(self, principal: str, principal_id: str) -> None:
         with self._lock:
             self._writable()
@@ -227,6 +234,7 @@ class Engine:
                 raise Unauthenticated("invalid credentials")
             return p.id
 
+    @validated(principal=PRINCIPAL)
     def principal_info(self, principal: str) -> dict:
         with self._lock:
             p = self.state.principals.get(principal)
@@ -235,6 +243,7 @@ class Engine:
             return {"principal_id": p.id, "org_id": p.org, "roles": list(p.roles)}
 
     # ---- ledger administration -----------------------------------------------
+    @validated(principal=PRINCIPAL, org=ORG, account_id=ID, parent=OPT_ID)
     def open_account(self, principal, org, account_id, name, currency, type, parent=None, allow_negative=False, tags=None,
                      overdraft_limit=0):
         """`overdraft_limit` is minor units the account may go below zero (None: unlimited); allow_negative=True means None."""
@@ -245,28 +254,33 @@ class Engine:
             return drafts, lambda s: views.account(s.accounts[key(org, account_id)])
         return self._exec(principal, "ledger.admin", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, account_id=ID)
     def restrict_account(self, principal, org, account_id, restrictions, expected_version=None):
         def plan(st, now):
             return ledger.restrict_account(st, org, account_id, restrictions, expected_version), \
                 lambda s: views.account(s.accounts[key(org, account_id)])
         return self._exec(principal, "ledger.admin", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, account_id=ID)
     def close_account(self, principal, org, account_id):
         def plan(st, now):
             return ledger.close_account(st, org, account_id), lambda s: views.account(s.accounts[key(org, account_id)])
         return self._exec(principal, "ledger.admin", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, period_id=ID)
     def open_period(self, principal, org, period_id, start, end):
         def plan(st, now):
             return ledger.open_period(st, org, period_id, start, end), lambda s: views.generic(s.periods[key(org, period_id)])
         return self._exec(principal, "ledger.admin", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, period_id=ID)
     def close_period(self, principal, org, period_id):
         def plan(st, now):
             drafts, _ = ledger.close_period(st, org, period_id)
             return drafts, lambda s: views.generic(s.periods[key(org, period_id)])
         return self._exec(principal, "ledger.admin", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, rate_id=ID)
     def record_fx_rate(self, principal, org, rate_id, base, quote, rate, valid_from_ms=None, source="manual"):
         def plan(st, now):
             return ledger.record_fx_rate(st, org, rate_id, base, quote, rate, now if valid_from_ms is None else valid_from_ms, source), \
@@ -283,12 +297,15 @@ class Engine:
                 lambda s: dict(s.configs[org][section])
         return self._exec(principal, "ledger.admin", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def set_policy(self, principal, org, policy):
         return self._set_config(principal, org, "policy", risk.validate_policy(policy))
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def set_routing(self, principal, org, routing_cfg):
         return self._set_config(principal, org, "routing", routing.validate_routing(routing_cfg))
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def set_settlement_accounts(self, principal, org, cfg):
         cfg = routing.validate_settlement_config(cfg)
         types = {"clearing": "liability", "bank": "asset", "fee_revenue": "revenue", "provider_fee_expense": "expense"}
@@ -304,6 +321,7 @@ class Engine:
                         raise ValidationError("writeoff must be a revenue or expense account")
         return self._set_config(principal, org, "settlement", cfg)
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def set_fx_accounts(self, principal, org, cfg):
         if not isinstance(cfg, dict) or not cfg:
             raise ValidationError("fx config maps currency to a clearing account")
@@ -315,6 +333,7 @@ class Engine:
         return self._set_config(principal, org, "fx", dict(cfg))
 
     # ---- journal -------------------------------------------------------------------
+    @validated(principal=PRINCIPAL, org=ORG, entry_id=ID, fx_rate_id=OPT_ID)
     def post_entry(self, principal, org, entry_id, lines, effective_date, memo="", kind="adjustment", fx_rate_id=None,
                    force=False, expected_versions=None):
         if kind not in ("standard", "adjustment"):
@@ -328,6 +347,7 @@ class Engine:
             return drafts, lambda s: views.entry(s.entries[key(org, entry_id)])
         return self._exec(principal, "ledger.adjust", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, entry_id=ID, reversal_id=ID, reason=STR)
     def reverse_entry(self, principal, org, entry_id, reversal_id, effective_date, reason, force=False):
         def plan(st, now):
             e = st.entries.get(key(org, entry_id))
@@ -339,12 +359,14 @@ class Engine:
             return drafts, lambda s: views.entry(s.entries[key(org, reversal_id)])
         return self._exec(principal, "ledger.adjust", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, hold_id=ID, account_id=ID)
     def place_hold(self, principal, org, hold_id, account_id, amount, kind="reserve", expires_ms=None):
         def plan(st, now):
             drafts, _ = ledger.place_hold(st, org, hold_id, account_id, amount, kind, None, expires_ms)
             return drafts, lambda s: views.generic(s.holds[key(org, hold_id)])
         return self._exec(principal, "hold.manage", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, hold_id=ID)
     def release_hold(self, principal, org, hold_id):
         def plan(st, now):
             h = st.holds.get(key(org, hold_id))
@@ -354,6 +376,7 @@ class Engine:
         return self._exec(principal, "hold.manage", org, plan)
 
     # ---- transactions --------------------------------------------------------------------
+    @validated(principal=PRINCIPAL, org=ORG, idempotency_key=STR)
     def submit(self, principal, org, idempotency_key, request):
         """Submit a transaction. Returns (view, duplicate). Replays of the same key and body are no-ops."""
         out = {}
@@ -367,22 +390,26 @@ class Engine:
             self.metrics.inc("idempotent_replays")
         return v, out["dup"]
 
+    @validated(principal=PRINCIPAL, org=ORG, txn_id=ID)
     def approve(self, principal, org, txn_id, expected_version=None):
         def plan(st, now):
             return txnmod.approve(st, now, org, principal, txn_id, expected_version), lambda s: views.txn(s.txns[key(org, txn_id)])
         return self._exec(principal, "txn.approve", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, txn_id=ID, reason=STR)
     def reject(self, principal, org, txn_id, reason=""):
         def plan(st, now):
             return txnmod.reject(st, now, org, principal, txn_id, reason), lambda s: views.txn(s.txns[key(org, txn_id)])
         return self._exec(principal, "txn.approve", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, txn_id=ID, reason=STR)
     def cancel(self, principal, org, txn_id, reason="cancelled"):
         def plan(st, now):
             admin = "txn.reverse" in set().union(*(authz.PERMISSIONS[r] for r in st.principals[principal].roles))
             return txnmod.cancel(st, now, org, principal, txn_id, admin, reason), lambda s: views.txn(s.txns[key(org, txn_id)])
         return self._exec(principal, "txn.cancel", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, txn_id=ID, reason=STR)
     def reverse_txn(self, principal, org, txn_id, reason, effective_date=None, force=False, expected_version=None):
         def plan(st, now):
             if force:
@@ -427,27 +454,33 @@ class Engine:
 
     # ---- outbox, processor and settlement ---------------------------------------------------
     def pump(self, max_messages: int = 100) -> dict:
+        check_int(max_messages, "max_messages", 1, 10**6)
         from .processor import pump
         return pump(self, max_messages)
 
     def tick_batches(self, max_items: int = 100, max_age_ms: int = 60_000) -> int:
         """Close open batches that reached a size or age threshold."""
+        check_int(max_items, "max_items", 1, 10**9)
+        check_int(max_age_ms, "max_age_ms", 0, 10**15)
         with self._lock:
             due = settlement.due_batches(self.state, self._now(), max_items, max_age_ms)
         for org, bid in due:
             self._exec(SYSTEM, None, org, lambda st, now, org=org, bid=bid: (settlement.close_batch(st, now, org, bid), None))
         return len(due)
 
+    @validated(principal=PRINCIPAL, org=ORG, batch_id=ID)
     def close_batch(self, principal, org, batch_id):
         def plan(st, now):
             return settlement.close_batch(st, now, org, batch_id), lambda s: views.generic(s.batches[key(org, batch_id)])
         return self._exec(principal, "settlement.run", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, batch_id=ID)
     def submit_batch(self, principal, org, batch_id):
         def plan(st, now):
             return settlement.submit_batch(st, now, org, batch_id), lambda s: views.generic(s.batches[key(org, batch_id)])
         return self._exec(principal, "settlement.run", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, batch_id=ID)
     def reconcile_batch(self, principal, org, batch_id, lines=None):
         """Apply a provider report (supplied, or fetched from the simulated provider adapter) to a batch."""
         with self._lock:
@@ -464,28 +497,33 @@ class Engine:
             return settlement.apply_report(st, now, org, batch_id, lines), lambda s: views.generic(s.batches[key(org, batch_id)])
         return self._exec(principal, "settlement.run", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, batch_id=ID)
     def finalize_batch(self, principal, org, batch_id):
         def plan(st, now):
             return settlement.finalize_batch(st, now, org, batch_id), lambda s: views.generic(s.batches[key(org, batch_id)])
         return self._exec(principal, "settlement.run", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, exception_id=ID)
     def investigate_exception(self, principal, org, exception_id):
         def plan(st, now):
             return settlement.investigate(st, org, exception_id), lambda s: views.generic(s.exceptions[key(org, exception_id)])
         return self._exec(principal, "settlement.resolve", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, exception_id=ID, note=STR, action=STR)
     def resolve_exception(self, principal, org, exception_id, action, note):
         def plan(st, now):
             return settlement.resolve_exception(st, now, org, exception_id, action, note), \
                 lambda s: views.generic(s.exceptions[key(org, exception_id)])
         return self._exec(principal, "settlement.resolve", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, dispute_id=ID, txn_id=ID, reason=STR)
     def open_dispute(self, principal, org, dispute_id, txn_id, reason, amount=None):
         def plan(st, now):
             return disputes.open_dispute(st, now, org, dispute_id, txn_id, amount, reason), \
                 lambda s: views.generic(s.disputes[key(org, dispute_id)])
         return self._exec(principal, "dispute.open", org, plan)
 
+    @validated(principal=PRINCIPAL, org=ORG, dispute_id=ID, trigger=STR)
     def advance_dispute(self, principal, org, dispute_id, trigger, force=False):
         def plan(st, now):
             if force:
@@ -494,16 +532,19 @@ class Engine:
         return self._exec(principal, "dispute.manage", org, plan)
 
     # ---- reads -----------------------------------------------------------------------------------
+    @validated(principal=PRINCIPAL, org=ORG, account_id=ID)
     def get_account(self, principal, org, account_id):
         with self._lock:
             self._read(principal, org)
             return views.account(ledger.get_account(self.state, org, account_id))
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def list_accounts(self, principal, org):
         with self._lock:
             self._read(principal, org)
             return [views.account(a) for a in self.state.accounts.values() if a.org == org]
 
+    @validated(principal=PRINCIPAL, org=ORG, account_id=ID)
     def rollup(self, principal, org, account_id):
         """Natural balance of an account including descendants, per currency."""
         with self._lock:
@@ -519,7 +560,10 @@ class Engine:
                 t["available"] += sign * a.available
             return out
 
+    @validated(principal=PRINCIPAL, org=ORG, account_id=ID)
     def balance_as_of(self, principal, org, account_id, date=None, seq=None):
+        if seq is not None:
+            check_int(seq, "seq", 0, 10**15)
         with self._lock:
             self._read(principal, org)
             ledger.get_account(self.state, org, account_id)
@@ -527,12 +571,14 @@ class Engine:
                 ledger.check_date(date)
             return self.state.balance_as_of(org, account_id, date, seq)
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def trial_balance(self, principal, org, date):
         with self._lock:
             self._read(principal, org)
             tb, nets = ledger.trial_balance_as_of(self.state, org, ledger.check_date(date))
             return {"date": date, "totals": tb, "balanced": all(t["debits"] == t["credits"] for t in tb.values()), "net": nets}
 
+    @validated(principal=PRINCIPAL, org=ORG, entry_id=ID)
     def get_entry(self, principal, org, entry_id):
         with self._lock:
             self._read(principal, org)
@@ -543,7 +589,9 @@ class Engine:
             v["reversed_by"] = (self.state.reversals.get(key(org, entry_id)) or "").split("/", 1)[-1] or None
             return v
 
+    @validated(principal=PRINCIPAL, org=ORG, account_id=OPT_ID)
     def list_entries(self, principal, org, account_id=None, limit=100):
+        check_int(limit, "limit", 1, 10_000)
         with self._lock:
             self._read(principal, org)
             out = []
@@ -552,16 +600,20 @@ class Engine:
                     out.append(views.entry(e))
             return out[-limit:]
 
+    @validated(principal=PRINCIPAL, org=ORG, txn_id=ID)
     def get_txn(self, principal, org, txn_id):
         with self._lock:
             self._read(principal, org)
             return views.txn(txnmod.get_txn(self.state, org, txn_id))
 
+    @validated(principal=PRINCIPAL, org=ORG, state=OPT_STR)
     def list_txns(self, principal, org, state=None, limit=100):
+        check_int(limit, "limit", 1, 10_000)
         with self._lock:
             self._read(principal, org)
             return [views.txn(t) for t in self.state.txns.values() if t.org == org and (state is None or t.state == state)][-limit:]
 
+    @validated(principal=PRINCIPAL, org=ORG, hold_id=ID)
     def get_hold(self, principal, org, hold_id):
         with self._lock:
             self._read(principal, org)
@@ -570,31 +622,37 @@ class Engine:
                 raise NotFound("hold not found")
             return views.generic(h)
 
+    @validated(principal=PRINCIPAL, org=ORG, batch_id=ID)
     def get_batch(self, principal, org, batch_id):
         with self._lock:
             self._read(principal, org)
             return views.generic(settlement.get_batch(self.state, org, batch_id))
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def list_batches(self, principal, org):
         with self._lock:
             self._read(principal, org)
             return [views.generic(b) for b in self.state.batches.values() if b.org == org]
 
+    @validated(principal=PRINCIPAL, org=ORG, batch_id=OPT_ID)
     def list_exceptions(self, principal, org, batch_id=None):
         with self._lock:
             self._read(principal, org)
             return [views.generic(x) for x in self.state.exceptions.values() if x.org == org and (batch_id is None or x.batch_id == batch_id)]
 
+    @validated(principal=PRINCIPAL, org=ORG, batch_id=ID)
     def reconciliation_report(self, principal, org, batch_id):
         with self._lock:
             self._read(principal, org)
             return settlement.reconciliation_report(self.state, org, batch_id)
 
+    @validated(principal=PRINCIPAL, org=ORG, dispute_id=ID)
     def get_dispute(self, principal, org, dispute_id):
         with self._lock:
             self._read(principal, org)
             return views.generic(disputes.get_dispute(self.state, org, dispute_id))
 
+    @validated(principal=PRINCIPAL, org=ORG, section=STR)
     def get_config(self, principal, org, section):
         with self._lock:
             self._read(principal, org)
@@ -612,6 +670,7 @@ class Engine:
         self.metrics.inc("checkpoints")
         return path
 
+    @validated(principal=PRINCIPAL)
     def checkpoint(self, principal: str = SYSTEM) -> str:
         with self._lock:
             if principal != SYSTEM:
@@ -619,11 +678,13 @@ class Engine:
             self._writable()
             return self._checkpoint_locked()
 
+    @validated(principal=PRINCIPAL)
     def backup(self, principal: str, dest: str) -> dict:
         with self._lock:
             authz.authorize(self.state, principal, "system.admin")
             return self.store.backup(dest, self.state)
 
+    @validated(principal=PRINCIPAL)
     def verify(self, principal: str) -> dict:
         from .integrity import verify
         with self._lock:
@@ -631,6 +692,7 @@ class Engine:
             self.store.wal.sync()
             return verify(self.store, self.state)
 
+    @validated(principal=PRINCIPAL)
     def check_invariants(self, principal: str) -> list[str]:
         """Journal reconciliation: recompute every balance from the entries and compare with cached values."""
         from .integrity import invariants
@@ -638,20 +700,24 @@ class Engine:
             authz.authorize(self.state, principal, "system.admin")
             return invariants(self.state)
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def state_at(self, principal: str, org: str, seq: int) -> dict:
         """Account balances of one organisation as they were after journal sequence `seq`."""
+        check_int(seq, "seq", 0, 10**15)
         from .integrity import state_at
         with self._lock:
             self._read(principal, org, "audit.read")
             st = state_at(self.store, seq)
             return {"seq": st.head_seq, "balances": {a.id: a.balance for a in st.accounts.values() if a.org == org}}
 
+    @validated(principal=PRINCIPAL, org=ORG, kind=STR, ident=STR)
     def audit_trail(self, principal: str, org: str, kind: str, ident: str) -> list[dict]:
         from .integrity import audit_trail
         with self._lock:
             self._read(principal, org, "audit.read")
             return audit_trail(self.store, org, kind, ident)
 
+    @validated(principal=PRINCIPAL, org=ORG, txn_id=ID)
     def reconstruct_txn(self, principal: str, org: str, txn_id: str) -> dict:
         from .integrity import reconstruct_txn
         with self._lock:
@@ -669,8 +735,11 @@ class Engine:
             return {"head_seq": s.head_seq, "orgs": len(s.orgs), "accounts": len(s.accounts), "entries": len(s.entries),
                     "txns": len(s.txns), "outbox_pending": len(s.pending_outbox), "degraded": self._degraded or self.store.wal.poisoned}
 
+    @validated(principal=PRINCIPAL, org=ORG)
     def events(self, principal: str, org: str, after_seq: int = 0, limit: int = 100) -> list[dict]:
         """Verified, hash-chained event feed for one organisation (cursor by sequence)."""
+        check_int(after_seq, "after_seq", 0, 10**15)
+        check_int(limit, "limit", 1, 10_000)
         with self._lock:
             self._read(principal, org, "audit.read")
             out = []

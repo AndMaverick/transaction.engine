@@ -42,7 +42,7 @@ def invariants(st: State) -> list[str]:
     for ccy, (d, c) in tot.items():
         if d != c:
             errs.append(f"currency {ccy}: debits {d} != credits {c}")
-        if st.totals.get(ccy) != [d, c]:
+        if st.totals.get(ccy, [0, 0]) != [d, c]:
             errs.append(f"currency {ccy}: running totals differ from the journal")
     for ccy in st.totals:
         if ccy not in tot:
