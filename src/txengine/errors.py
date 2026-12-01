@@ -117,3 +117,8 @@ class ProviderTimeout(ProviderError):
 
     def __init__(self, message: str = "provider timeout"):
         super().__init__(message, processed=None)
+
+
+class MigrationRequired(TxError):
+    code = "migration_required"
+    http_status = 503

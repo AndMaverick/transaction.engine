@@ -227,9 +227,13 @@ class Engine:
             return {"principal_id": p.id, "org_id": p.org, "roles": list(p.roles)}
 
     # ---- ledger administration -----------------------------------------------
-    def open_account(self, principal, org, account_id, name, currency, type, parent=None, allow_negative=False, tags=None):
+    def open_account(self, principal, org, account_id, name, currency, type, parent=None, allow_negative=False, tags=None,
+                     overdraft_limit=0):
+        """`overdraft_limit` is minor units the account may go below zero (None: unlimited); allow_negative=True means None."""
+        limit = None if allow_negative else overdraft_limit
+
         def plan(st, now):
-            drafts, _ = ledger.open_account(st, org, account_id, name, currency, type, parent, allow_negative, tags)
+            drafts, _ = ledger.open_account(st, org, account_id, name, currency, type, parent, limit, tags)
             return drafts, lambda s: views.account(s.accounts[key(org, account_id)])
         return self._exec(principal, "ledger.admin", org, plan)
 

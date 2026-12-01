@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from .canon import chain_hash, ensure_no_floats
 from .errors import CorruptionError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 @dataclass
@@ -21,8 +21,14 @@ class Draft:
     data: dict
 
 
+def _account_opened_v1(data: dict) -> dict:
+    """v1 stored a boolean allow_negative; v2 stores a bounded overdraft_limit (None = unlimited)."""
+    data["overdraft_limit"] = None if data.pop("allow_negative") else 0
+    return data
+
+
 # (event type, from version) -> function(data) -> data at version+1
-UPCASTERS: dict = {}
+UPCASTERS: dict = {("account_opened", 1): _account_opened_v1}
 
 
 def upcast(event: dict) -> dict:

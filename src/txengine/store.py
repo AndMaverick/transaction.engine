@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from . import events as ev
 from .canon import GENESIS, canonical, digest, loads_strict, sha256_hex
-from .errors import CorruptionError, ReplayError, TxError
+from .errors import CorruptionError, MigrationRequired, ReplayError, TxError
 from .state import State
 from .wal import WAL, Hooks, _fsync_dir
 
@@ -71,21 +71,25 @@ class Store:
     def _meta_path(self):
         return os.path.join(self.path, "meta.json")
 
-    def _check_meta(self):
+    def _check_meta(self, allow_old: bool = False):
         mp = self._meta_path()
         if os.path.exists(mp):
             with open(mp) as f:
                 meta = json.load(f)
-            if meta.get("schema_version", 0) > ev.SCHEMA_VERSION:
-                raise CorruptionError("data directory was written by a newer schema version", found=meta["schema_version"])
+            found = meta.get("schema_version", 0)
+            if found > ev.SCHEMA_VERSION:
+                raise CorruptionError("data directory was written by a newer schema version", found=found)
+            if found < ev.SCHEMA_VERSION and not allow_old:
+                raise MigrationRequired("data directory uses an older schema; run the migrate command", found=found,
+                                        current=ev.SCHEMA_VERSION)
             return meta
         meta = {"schema_version": ev.SCHEMA_VERSION, "created_ms": int(time.time() * 1000), "format": "txengine-data-1"}
         atomic_write(mp, canonical(meta))
         return meta
 
     # ---- recovery -------------------------------------------------------
-    def open(self) -> State:
-        self._check_meta()
+    def open(self, allow_old: bool = False) -> State:
+        self._check_meta(allow_old)
         rep = self.wal.open()
         state = self.rebuild_state()
         self.info.truncated_bytes, self.info.tail_reason = rep.truncated_bytes, rep.tail_reason
@@ -253,6 +257,29 @@ class Store:
         return sha256_hex(buf[:good_end])
 
 
+def migrate(path: str, audit_key: bytes | None = None) -> dict:
+    """Upgrade a data directory to the current schema version.
+
+    The journal is never rewritten: old events keep their stored bytes and hashes
+    (so the tamper-evident chain is untouched) and are upgraded in memory on read.
+    Migration verifies the whole chain, replays it, writes a checkpoint of the
+    upgraded state and records the new schema version in meta.json.
+    """
+    st = Store(path, audit_key=audit_key)
+    try:
+        meta = st._check_meta(allow_old=True)
+        from_version = meta.get("schema_version", 0)
+        state = st.open(allow_old=True)
+        st.write_checkpoint(state)
+        st.wal.sync()
+        new_meta = dict(meta, schema_version=ev.SCHEMA_VERSION, migrated_from=from_version)
+        atomic_write(st._meta_path(), canonical(new_meta))
+        return {"from_version": from_version, "to_version": ev.SCHEMA_VERSION, "head_seq": state.head_seq,
+                "head_hash": state.head_hash, "state_digest": state.digest()}
+    finally:
+        st.close()
+
+
 def restore(backup_dir: str, dest: str, until_seq: int | None = None, audit_key: bytes | None = None) -> dict:
     """Restore a backup into an empty directory after verifying every file and the hash chain.
 
@@ -294,7 +321,7 @@ def restore(backup_dir: str, dest: str, until_seq: int | None = None, audit_key:
                 os.fsync(g.fileno())
     _fsync_dir(os.path.join(dest, "wal"))
     st = Store(dest, audit_key=audit_key)
-    state = st.open()   # replays and verifies the entire chain
+    state = st.open(allow_old=True)   # replays and verifies the entire chain
     result = {"head_seq": state.head_seq, "head_hash": state.head_hash, "records": kept, "state_digest": state.digest(),
               "manifest_head_seq": manifest["head_seq"], "point_in_time": until_seq is not None}
     if until_seq is None and (state.head_seq != manifest["head_seq"] or state.digest() != manifest["state_digest"]):

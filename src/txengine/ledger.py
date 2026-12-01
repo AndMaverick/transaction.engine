@@ -48,24 +48,25 @@ def check_version(obj, expected, what: str):
 
 
 # ---- accounts ----------------------------------------------------------
-def open_account(st, org, account_id, name, currency, type_, parent=None, allow_negative=False, tags=None):
+def open_account(st, org, account_id, name, currency, type_, parent=None, overdraft_limit=0, tags=None):
     check_id(account_id, "account_id")
     exponent(currency)
     if type_ not in ACCOUNT_TYPES:
         raise ValidationError("unknown account type", type=str(type_)[:20])
     if not isinstance(name, str) or not 1 <= len(name) <= 120:
         raise ValidationError("account name must be 1..120 characters")
-    if not isinstance(allow_negative, bool):
-        raise ValidationError("allow_negative must be boolean")
+    if overdraft_limit is not None and (isinstance(overdraft_limit, bool) or not isinstance(overdraft_limit, int)
+                                        or not 0 <= overdraft_limit <= 10**15):
+        raise ValidationError("overdraft_limit must be null (unlimited) or a non-negative integer of minor units")
     tags = dict(tags or {})
     if len(tags) > 16 or any(not isinstance(k, str) or not isinstance(v, str) or len(k) > 40 or len(v) > 120 for k, v in tags.items()):
         raise ValidationError("tags must be at most 16 short string pairs")
     data = {"account_id": account_id, "name": name, "currency": currency, "type": type_, "parent_id": parent,
-            "allow_negative": allow_negative, "tags": tags}
+            "overdraft_limit": overdraft_limit, "tags": tags}
     existing = st.accounts.get(key(org, account_id))
     if existing:
-        same = (existing.name, existing.currency, existing.type, existing.parent, existing.overdraft_limit is None, existing.tags) == \
-               (name, currency, type_, parent, allow_negative, tags)
+        same = (existing.name, existing.currency, existing.type, existing.parent, existing.overdraft_limit, existing.tags) == \
+               (name, currency, type_, parent, overdraft_limit, tags)
         if not same:
             raise DuplicateEntity("account id already used with different attributes", account=account_id)
         return [], existing

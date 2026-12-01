@@ -161,7 +161,7 @@ class State:
             self.children.setdefault(key(org, parent), set()).add(k)
             p.version += 1
         self.accounts[k] = Account(d["account_id"], org, d["name"], d["currency"], d["type"], parent,
-                                   None if d["allow_negative"] else 0, dict(d["tags"]), opened_seq=ev["seq"])
+                                   d["overdraft_limit"], dict(d["tags"]), opened_seq=ev["seq"])
 
     def _on_account_restricted(self, ev, d):
         a = self._get("accounts", ev["org"], d["account_id"])
