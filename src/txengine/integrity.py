@@ -102,6 +102,12 @@ def _forced_below(st: State, account_key: str) -> bool:
 def verify(store: Store, live: State | None = None) -> dict:
     """Full verification of a data directory. Read-only; safe to run on a live store."""
     report = {"ok": False, "errors": [], "events": 0, "records": 0, "head_seq": 0, "head_hash": None}
+    for seg in store.wal.inspect():
+        if seg["damaged"] and (not seg["last"] or seg["valid_after_damage"]):
+            report["errors"].append(f"segment {seg['segment']} is damaged at byte {seg['good_bytes']}")
+        elif seg["damaged"]:
+            report.setdefault("warnings", []).append(
+                f"segment {seg['segment']} has {seg['bytes'] - seg['good_bytes']} torn tail bytes; recovery will truncate them")
     st = State()
     try:
         first = True

@@ -35,7 +35,11 @@ class Engine:
         self._degraded: str | None = None
         self._unreadable = False
         self.store = Store(path, fsync, segment_bytes, audit_key, hooks, keep_checkpoints, batch_every)
-        self.state: State = self.store.open()
+        try:
+            self.state: State = self.store.open()
+        except BaseException:
+            self.store.close()
+            raise
         self._last_ckpt = self.store.info.checkpoint_seq
         self.recovery = self.store.info
         self.metrics.set("recovery_replayed_events", self.recovery.replayed_events)
@@ -44,6 +48,10 @@ class Engine:
     def close(self):
         with self._lock:
             self.store.close()
+
+    def abandon(self):
+        """Test hook: drop file handles as a killed process would, without flushing or checkpointing."""
+        self.store.abandon()
 
     def _now(self) -> int:
         return max(self.clock.now_ms(), self.state.last_ts)

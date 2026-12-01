@@ -10,6 +10,7 @@ The journal is the source of truth. A checkpoint is only an accelerator: it is
 validated against its own digest and against the journal's hash chain before it
 is trusted, and recovery falls back to older checkpoints or full replay.
 """
+import fcntl
 import json
 import os
 import shutil
@@ -19,7 +20,7 @@ from dataclasses import dataclass, field
 
 from . import events as ev
 from .canon import GENESIS, canonical, digest, loads_strict, sha256_hex
-from .errors import CorruptionError, MigrationRequired, ReplayError, TxError
+from .errors import Conflict, CorruptionError, MigrationRequired, ReplayError, TxError
 from .state import State
 from .wal import WAL, Hooks, _fsync_dir
 
@@ -66,6 +67,19 @@ class Store:
         self.wal = WAL(self.wal_dir, fsync, segment_bytes, batch_every, hooks)
         self.hooks = hooks or Hooks()
         self.info = RecoveryInfo()
+        self._lock_fd: int | None = None
+
+    def _acquire_dir_lock(self):
+        """One writer per data directory: a second process would interleave journal records."""
+        if self._lock_fd is not None:
+            return
+        fd = os.open(os.path.join(self.path, "LOCK"), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            raise Conflict("data directory is in use by another process") from None
+        self._lock_fd = fd
 
     # ---- meta ---------------------------------------------------------
     def _meta_path(self):
@@ -89,6 +103,7 @@ class Store:
 
     # ---- recovery -------------------------------------------------------
     def open(self, allow_old: bool = False) -> State:
+        self._acquire_dir_lock()
         self._check_meta(allow_old)
         rep = self.wal.open()
         state = self.rebuild_state()
@@ -211,6 +226,18 @@ class Store:
 
     def close(self) -> None:
         self.wal.close()
+        if self._lock_fd is not None:
+            os.close(self._lock_fd)
+            self._lock_fd = None
+
+    def abandon(self) -> None:
+        """Release file handles without any flush: what the kernel does when a process is killed."""
+        if self.wal._fd is not None:
+            os.close(self.wal._fd)
+            self.wal._fd = None
+        if self._lock_fd is not None:
+            os.close(self._lock_fd)
+            self._lock_fd = None
 
     # ---- iteration over the verified history ----------------------------------
     def iter_events(self, from_seq: int = 1):

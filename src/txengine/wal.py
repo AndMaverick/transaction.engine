@@ -253,6 +253,18 @@ class WAL:
         self._unsynced = 0
         self.hooks.hit("wal.synced", seq=self.last_seq)
 
+    def inspect(self) -> list[dict]:
+        """Read-only health report per segment; never modifies a file."""
+        out = []
+        segs = self.segments()
+        for idx, (first, path) in enumerate(segs):
+            with open(path, "rb") as f:
+                buf = f.read()
+            records, good_end, damaged, valid_after = scan_buffer(buf)
+            out.append({"segment": os.path.basename(path), "records": len(records), "bytes": len(buf), "good_bytes": good_end,
+                        "damaged": damaged, "valid_after_damage": valid_after, "last": idx == len(segs) - 1})
+        return out
+
     # ---- reading --------------------------------------------------
     def read_records(self, from_seq: int = 0):
         """Yield (first_seq, payload) for records that may hold events >= from_seq."""
