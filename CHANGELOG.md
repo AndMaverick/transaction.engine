@@ -11,8 +11,9 @@ No financial features were added. Changes:
 - Added tests of every way a checkpoint can be wrong, meaningless but checksum-valid records, restore and backup failure cleanup and atomic write failure (`tests/test_store_gaps.py`).
 - Added tests of every `txe` subcommand (`tests/test_cli.py`), whole business flows over HTTP (`tests/test_api_flows.py`) and execution of the documented quick start (`tests/test_quickstart.py`).
 - Fixed D-012: `txe audit` opened the journal for writing, which could truncate a torn tail and would race a live writer. It is now strictly read-only.
-- Fixed D-014: a checksum-valid journal record whose payload was a list of non-objects escaped recovery as a TypeError; recovery now refuses it with CorruptionError (found while writing `tests/test_store_gaps.py`).
 - Fixed D-013: generated error documentation showed the Python base class text for most error codes; each error class now has its own description.
+- Fixed D-014: a checksum-valid journal record whose payload was a list of non-objects escaped recovery as a TypeError; recovery now refuses it with CorruptionError (found while writing `tests/test_store_gaps.py`).
+- Fixed D-015 (test reliability, not a product defect): a statistical guard in `tests/test_fuzz.py` required at least 8 distinct rejection codes, but the count varies between runs; it now requires a margin below the observed minimum plus at least two business-rule refusals.
 - Added a reproducible benchmark (`bench/bench.py`) that verifies the accounting invariants during and after every workload, and recorded results under `bench/results/`.
 - Added `tools/measure.py`, `tools/gen_sbom.py`, `requirements.lock` (hashes), `sbom.cdx.json` (CycloneDX 1.5), `Dockerfile`, `deploy/docker-compose.yml`, `deploy/txe.service`, `.github/workflows/ci.yml`.
 - Added the documentation set (`README.md`, `docs/`), thirteen ADRs, `DOSSIER.md`, and `tests/test_docs.py` which enforces generated-document freshness, link validity, absence of placeholders and em dashes, and absence of tool attribution.

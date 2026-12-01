@@ -1,0 +1,34 @@
+Name                         Stmts   Miss Branch BrPart  Cover   Missing
+------------------------------------------------------------------------
+src/txengine/__init__.py         5      0      0      0 100.0%
+src/txengine/__main__.py         3      3      0      0   0.0%   1-5
+src/txengine/api.py            438     18     74      7  95.1%   31->33, 34, 64, 67, 98, 147, 267, 326-327, 458, 489, 499-500, 511-512, 569-572
+src/txengine/argcheck.py        37      3      8      1  91.1%   17, 55-56
+src/txengine/authz.py           19      1     12      1  93.5%   25
+src/txengine/canon.py           47      4     22      4  88.4%   19, 23, 29, 73
+src/txengine/cli.py            121      1      8      1  98.4%   160
+src/txengine/clock.py           19      0      0      0 100.0%
+src/txengine/disputes.py        55      1     24      1  97.5%   31
+src/txengine/engine.py         611     12    126      9  96.9%   97-99, 119, 151, 169, 171, 174-176, 190, 204->exit, 213, 215->exit
+src/txengine/errors.py          69      0      2      0 100.0%
+src/txengine/events.py          38      0     10      0 100.0%
+src/txengine/fsm.py             35      0      6      0 100.0%
+src/txengine/integrity.py      159      8    114      4  95.6%   85, 109, 120-121, 127-129, 183
+src/txengine/ledger.py         265      5    164      5  97.7%   97, 159, 208, 272, 316
+src/txengine/metrics.py         42      1     12      1  96.3%   31
+src/txengine/model.py          189      0      6      0 100.0%
+src/txengine/money.py          105      1     30      1  98.5%   78
+src/txengine/processor.py       84      2     34      3  95.8%   21, 100->102, 109
+src/txengine/providers.py       84      1     28      1  98.2%   55
+src/txengine/reconcile.py       68      2     26      2  95.7%   50-51, 62->57
+src/txengine/risk.py            84      0     52      0 100.0%
+src/txengine/routing.py         83      4     54      4  94.2%   41, 83, 87, 94
+src/txengine/settlement.py     251      8    110      9  95.3%   25, 47, 70, 122, 132->134, 250, 265, 291, 296
+src/txengine/state.py          328      4     92      9  96.9%   29, 58, 89->exit, 257, 281->exit, 284, 296->298, 338->exit, 372->374
+src/txengine/store.py          327      5     96      9  96.7%   60->62, 103, 190, 199->198, 231, 233, 276->279, 279->exit, 292, 399->387
+src/txengine/synth.py           76      3     28      2  95.2%   85-86, 92, 96->95
+src/txengine/txn.py            283     10    140     10  95.3%   82, 85, 249, 258, 270, 287, 309, 318, 337, 377
+src/txengine/views.py           17      0      0      0 100.0%
+src/txengine/wal.py            217      6     66      5  96.1%   94, 121, 139->137, 207, 241-242, 284
+------------------------------------------------------------------------
+TOTAL                         4159    103   1344     89  96.5%

@@ -1,0 +1,474 @@
+{
+  "environment": {
+    "cpu_count_logical": 2,
+    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "fsync_probe": {
+      "p50_ms": 1.186,
+      "p99_ms": 23.8407,
+      "samples": 300
+    },
+    "git_head": "28c5f0b",
+    "implementation": "CPython",
+    "loadavg_end": [
+      3.490234375,
+      4.1748046875,
+      3.48095703125
+    ],
+    "loadavg_start": [
+      3.34033203125,
+      4.4169921875,
+      3.41259765625
+    ],
+    "mem_total_mb": 8023,
+    "note": "shared machine: other processes may compete for CPU and disk",
+    "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "utc_time": "2026-12-01T23:38:41Z",
+    "workdir_filesystem": "ext2/ext3"
+  },
+  "invariants": "verified in every workload; a violation aborts the run",
+  "scale": "default",
+  "total_wall_seconds": 152.5,
+  "workloads": {
+    "concurrent": {
+      "_wall_seconds": 21.33,
+      "batch": {
+        "1": {
+          "committed": 8000,
+          "cpu_seconds": 1.49,
+          "distinct_transactions_in_ledger": 8000,
+          "events": 24408,
+          "idempotent_replays": 0,
+          "latency": {
+            "max_ms": 4.3215,
+            "mean_ms": 0.1904,
+            "n": 8000,
+            "p50_ms": 0.1542,
+            "p95_ms": 0.3418,
+            "p99_ms": 0.7485
+          },
+          "operations": 8000,
+          "ops_per_cpu_second": 5369.1,
+          "ops_per_s": 5114.4,
+          "refused": 0,
+          "seconds": 1.564
+        },
+        "2": {
+          "committed": 7600,
+          "cpu_seconds": 2.657,
+          "distinct_transactions_in_ledger": 7600,
+          "events": 23208,
+          "idempotent_replays": 400,
+          "latency": {
+            "max_ms": 16.8298,
+            "mean_ms": 0.6816,
+            "n": 8000,
+            "p50_ms": 0.6644,
+            "p95_ms": 1.3007,
+            "p99_ms": 2.057
+          },
+          "operations": 8000,
+          "ops_per_cpu_second": 3011.1,
+          "ops_per_s": 2889.9,
+          "refused": 0,
+          "seconds": 2.768
+        },
+        "4": {
+          "committed": 7400,
+          "cpu_seconds": 1.305,
+          "distinct_transactions_in_ledger": 7400,
+          "events": 22608,
+          "idempotent_replays": 600,
+          "latency": {
+            "max_ms": 23.8902,
+            "mean_ms": 0.6404,
+            "n": 8000,
+            "p50_ms": 0.15,
+            "p95_ms": 1.1327,
+            "p99_ms": 12.6919
+          },
+          "operations": 8000,
+          "ops_per_cpu_second": 6128.9,
+          "ops_per_s": 5810.9,
+          "refused": 0,
+          "seconds": 1.377
+        },
+        "8": {
+          "committed": 7300,
+          "cpu_seconds": 1.298,
+          "distinct_transactions_in_ledger": 7300,
+          "events": 22308,
+          "idempotent_replays": 700,
+          "latency": {
+            "max_ms": 59.676,
+            "mean_ms": 1.2966,
+            "n": 8000,
+            "p50_ms": 0.1492,
+            "p95_ms": 9.7066,
+            "p99_ms": 22.5989
+          },
+          "operations": 8000,
+          "ops_per_cpu_second": 6162.2,
+          "ops_per_s": 5895.8,
+          "refused": 0,
+          "seconds": 1.357
+        }
+      },
+      "never": {
+        "1": {
+          "committed": 8000,
+          "cpu_seconds": 1.37,
+          "distinct_transactions_in_ledger": 8000,
+          "events": 24408,
+          "idempotent_replays": 0,
+          "latency": {
+            "max_ms": 15.7711,
+            "mean_ms": 0.1943,
+            "n": 8000,
+            "p50_ms": 0.1509,
+            "p95_ms": 0.3697,
+            "p99_ms": 0.7213
+          },
+          "operations": 8000,
+          "ops_per_cpu_second": 5838.8,
+          "ops_per_s": 5002.0,
+          "refused": 0,
+          "seconds": 1.599
+        },
+        "2": {
+          "committed": 7600,
+          "cpu_seconds": 1.286,
+          "distinct_transactions_in_ledger": 7600,
+          "events": 23208,
+          "idempotent_replays": 400,
+          "latency": {
+            "max_ms": 120.7399,
+            "mean_ms": 0.4168,
+            "n": 8000,
+            "p50_ms": 0.1465,
+            "p95_ms": 0.7725,
+            "p99_ms": 5.1793
+          },
+          "operations": 8000,
+          "ops_per_cpu_second": 6220.4,
+          "ops_per_s": 4710.3,
+          "refused": 0,
+          "seconds": 1.698
+        },
+        "4": {
+          "committed": 7400,
+          "cpu_seconds": 1.24,
+          "distinct_transactions_in_ledger": 7400,
+          "events": 22608,
+          "idempotent_replays": 600,
+          "latency": {
+            "max_ms": 28.2519,
+            "mean_ms": 0.6217,
+            "n": 8000,
+            "p50_ms": 0.1449,
+            "p95_ms": 0.5692,
+            "p99_ms": 16.0793
+          },
+          "operations": 8000,
+          "ops_per_cpu_second": 6451.0,
+          "ops_per_s": 6273.0,
+          "refused": 0,
+          "seconds": 1.275
+        },
+        "8": {
+          "committed": 7300,
+          "cpu_seconds": 1.29,
+          "distinct_transactions_in_ledger": 7300,
+          "events": 22308,
+          "idempotent_replays": 700,
+          "latency": {
+            "max_ms": 159.2694,
+            "mean_ms": 1.2598,
+            "n": 8000,
+            "p50_ms": 0.1511,
+            "p95_ms": 6.911,
+            "p99_ms": 27.9606
+          },
+          "operations": 8000,
+          "ops_per_cpu_second": 6200.4,
+          "ops_per_s": 6112.5,
+          "refused": 0,
+          "seconds": 1.309
+        }
+      }
+    },
+    "http": {
+      "_wall_seconds": 2.49,
+      "concurrent": {
+        "clients": 4,
+        "latency": {
+          "max_ms": 15.5379,
+          "mean_ms": 6.028,
+          "n": 800,
+          "p50_ms": 5.6149,
+          "p95_ms": 11.2378,
+          "p99_ms": 13.2512
+        },
+        "req_per_s": 657.4,
+        "requests": 800,
+        "seconds": 1.217
+      },
+      "fsync": "never",
+      "oracle_checks": 2,
+      "sequential": {
+        "latency": {
+          "max_ms": 4.5873,
+          "mean_ms": 0.7319,
+          "n": 800,
+          "p50_ms": 0.7022,
+          "p95_ms": 0.8351,
+          "p99_ms": 1.0447
+        },
+        "req_per_s": 1365.4,
+        "requests": 800,
+        "seconds": 0.586
+      }
+    },
+    "idempotent": {
+      "_wall_seconds": 0.64,
+      "journal_events_added": 0,
+      "latency": {
+        "max_ms": 2.104,
+        "mean_ms": 0.0562,
+        "n": 10000,
+        "p50_ms": 0.0418,
+        "p95_ms": 0.1039,
+        "p99_ms": 0.1937
+      },
+      "ops_per_s": 17651.2,
+      "replays": 10000,
+      "seconds": 0.567
+    },
+    "memory": {
+      "_wall_seconds": 7.9,
+      "datasets": [
+        {
+          "accounts": 90,
+          "bytes_per_event": 2516.4,
+          "entries": 5402,
+          "events": 18302,
+          "rss_after_open_kb": 63804,
+          "state_kb_above_baseline": 44976,
+          "transactions": 5250,
+          "wal_bytes": 10021326
+        },
+        {
+          "accounts": 90,
+          "bytes_per_event": 2167.7,
+          "entries": 20519,
+          "events": 70829,
+          "rss_after_open_kb": 168780,
+          "state_kb_above_baseline": 149936,
+          "transactions": 21000,
+          "wal_bytes": 38943774
+        }
+      ],
+      "python_baseline_kb": 18720
+    },
+    "persistence": {
+      "_wall_seconds": 44.51,
+      "backup_bytes": 38864735,
+      "backup_seconds": 1.918,
+      "build_seconds": 14.772,
+      "checkpoint_bytes": 27331359,
+      "checkpoint_seconds": 1.7,
+      "events": 70693,
+      "events_per_s_build": 4785.7,
+      "restore_seconds": 5.937,
+      "restored_head_equals_source": true,
+      "verify_events_per_s": 9859.6,
+      "verify_ok": true,
+      "verify_seconds": 7.17,
+      "wal_bytes": 38863907,
+      "wal_bytes_per_event": 549.8
+    },
+    "reconciliation": {
+      "_wall_seconds": 11.3,
+      "batch_items": 3000,
+      "batch_state_after": "reconciled",
+      "exception_kinds": {
+        "ambiguous": 144,
+        "amount_mismatch": 150,
+        "duplicate_external": 150,
+        "unmatched_external": 150,
+        "unmatched_internal": 294
+      },
+      "exceptions_raised": 888,
+      "investigate_seconds": 0.0063,
+      "items_per_s": 4551.2,
+      "oracle_checks": 2,
+      "reconcile_seconds": 0.6592,
+      "redelivery_seconds_no_effect": 0.0499,
+      "scripted_discrepancies": {
+        "dropped": 150,
+        "duplicated": 150,
+        "reference_stripped": 150,
+        "returned": 150,
+        "short_paid": 150,
+        "unknown_lines": 150
+      }
+    },
+    "recovery": {
+      "_wall_seconds": 32.35,
+      "replay_only": {
+        "checkpoint_seq_used": 0,
+        "events": 69860,
+        "events_per_s": 25061.9,
+        "head_identical_before_and_after": true,
+        "invariants_ok": true,
+        "open_seconds": 2.787,
+        "replayed_events": 69860,
+        "verify_ok": true
+      },
+      "sigkill": {
+        "fsync": "always",
+        "rounds": [
+          {
+            "acknowledged_before_kill": 367,
+            "invariants_ok": true,
+            "open_seconds": 0.024,
+            "present_after_recovery": 367,
+            "truncated_bytes": 0,
+            "unacknowledged_but_durable": 0,
+            "verify_ok": true
+          },
+          {
+            "acknowledged_before_kill": 185,
+            "invariants_ok": true,
+            "open_seconds": 0.0138,
+            "present_after_recovery": 185,
+            "truncated_bytes": 0,
+            "unacknowledged_but_durable": 0,
+            "verify_ok": true
+          },
+          {
+            "acknowledged_before_kill": 395,
+            "invariants_ok": true,
+            "open_seconds": 0.0263,
+            "present_after_recovery": 395,
+            "truncated_bytes": 0,
+            "unacknowledged_but_durable": 0,
+            "verify_ok": true
+          }
+        ]
+      },
+      "with_checkpoints": {
+        "checkpoint_seq_used": 65016,
+        "events": 69860,
+        "events_per_s": 78980.1,
+        "head_identical_before_and_after": true,
+        "invariants_ok": true,
+        "open_seconds": 0.885,
+        "replayed_events": 4844,
+        "verify_ok": true
+      }
+    },
+    "settlement": {
+      "_wall_seconds": 3.52,
+      "all_batches_settled_with_ledger_agreement": true,
+      "batches": 1,
+      "items_settled": 3000,
+      "oracle_checks": 4,
+      "payments": 3000,
+      "payments_per_s_pump": 2889.9,
+      "pump_seconds": 1.038,
+      "settlement_items_per_s": 7025.0,
+      "stage_seconds": {
+        "close": 0.03,
+        "finalize": 0.038,
+        "reconcile": 0.344,
+        "submit": 0.015
+      },
+      "submit_latency": {
+        "max_ms": 7.4156,
+        "mean_ms": 0.1796,
+        "n": 3000,
+        "p50_ms": 0.1453,
+        "p95_ms": 0.2329,
+        "p99_ms": 0.554
+      },
+      "submit_per_s": 5520.9,
+      "submit_seconds": 0.543,
+      "txn_states_after_pump": {
+        "posted": 3000
+      }
+    },
+    "transfers": {
+      "_wall_seconds": 28.44,
+      "always": {
+        "committed": 5000,
+        "cpu_seconds": 1.361,
+        "events": 15000,
+        "events_per_s": 6373.1,
+        "latency": {
+          "max_ms": 34.2162,
+          "mean_ms": 0.4707,
+          "n": 5000,
+          "p50_ms": 0.3961,
+          "p95_ms": 0.8033,
+          "p99_ms": 1.3381
+        },
+        "operations": 5000,
+        "ops_per_cpu_second": 3674.0,
+        "ops_per_s": 2124.4,
+        "oracle_checks": 7,
+        "oracle_seconds_excluded": 0.827,
+        "rejected_by_rule": 0,
+        "seconds": 2.354,
+        "wal_bytes": 8155435,
+        "wal_bytes_per_op": 1631.1
+      },
+      "batch": {
+        "committed": 20000,
+        "cpu_seconds": 4.042,
+        "events": 60000,
+        "events_per_s": 11944.4,
+        "latency": {
+          "max_ms": 59.3785,
+          "mean_ms": 0.2512,
+          "n": 20000,
+          "p50_ms": 0.1756,
+          "p95_ms": 0.5638,
+          "p99_ms": 1.4137
+        },
+        "operations": 20000,
+        "ops_per_cpu_second": 4948.5,
+        "ops_per_s": 3981.5,
+        "oracle_checks": 7,
+        "oracle_seconds_excluded": 3.911,
+        "rejected_by_rule": 0,
+        "seconds": 5.023,
+        "wal_bytes": 32665505,
+        "wal_bytes_per_op": 1633.3
+      },
+      "never": {
+        "committed": 20000,
+        "cpu_seconds": 4.547,
+        "events": 60000,
+        "events_per_s": 6187.3,
+        "latency": {
+          "max_ms": 295.2845,
+          "mean_ms": 0.4849,
+          "n": 20000,
+          "p50_ms": 0.2027,
+          "p95_ms": 1.4936,
+          "p99_ms": 3.5931
+        },
+        "operations": 20000,
+        "ops_per_cpu_second": 4398.5,
+        "ops_per_s": 2062.4,
+        "oracle_checks": 7,
+        "oracle_seconds_excluded": 5.595,
+        "rejected_by_rule": 0,
+        "seconds": 9.697,
+        "wal_bytes": 32665505,
+        "wal_bytes_per_op": 1633.3
+      }
+    }
+  }
+}
