@@ -15,7 +15,7 @@ from .model import ACCOUNT_TYPES, RESTRICTIONS, check_id, key
 from .money import check_minor, convert, exponent, parse_rate
 from .state import State
 
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}\Z", re.ASCII)
 MAX_LINES = 200
 MAX_MEMO = 500
 ENTRY_KINDS = ("standard", "adjustment", "fx", "reversal", "transfer", "payment", "settlement", "chargeback", "writeoff")

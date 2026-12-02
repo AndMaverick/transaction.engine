@@ -19,8 +19,8 @@ CURRENCIES = {
 
 MAX_MINOR = 10**18  # hard ceiling on any single amount, keeps sums far from any bound
 
-_DECIMAL = re.compile(r"^(-)?(\d{1,18})(?:\.(\d{1,12}))?\Z")
-_RATE = re.compile(r"^(\d{1,12})(?:\.(\d{1,12}))?\Z")
+_DECIMAL = re.compile(r"^(-)?(\d{1,18})(?:\.(\d{1,12}))?\Z", re.ASCII)   # ASCII only: \d alone also matches other scripts' digits
+_RATE = re.compile(r"^(\d{1,12})(?:\.(\d{1,12}))?\Z", re.ASCII)
 
 
 def exponent(currency: str) -> int:

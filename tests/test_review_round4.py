@@ -190,3 +190,14 @@ def test_a_failed_automatic_checkpoint_does_not_fail_the_command_that_triggered_
     env = env.reopen()
     assert env.bal("b") == 100 and invariants(env.engine.state) == []
     env.engine.close()
+
+
+# ---- D-025: amounts and rates accepted digits from other scripts and stored the text as sent -------------
+@pytest.mark.parametrize("text", ["\u0661\u0662.\u0663\u0664", "\uff11\uff10\uff10.\uff10\uff10", "1\u0663.00"])
+def test_amounts_and_rates_accept_ascii_digits_only(text):
+    from txengine.money import parse_amount, parse_rate
+    with pytest.raises(ValidationError):
+        parse_amount(text, "USD")
+    with pytest.raises(ValidationError):
+        parse_rate(text)
+    assert parse_amount("12.34", "USD") == 1234
