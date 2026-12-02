@@ -7,6 +7,7 @@ Provider I/O never happens while the lock is held.
 """
 import hashlib
 import hmac
+import logging
 import secrets
 import threading
 import time
@@ -22,6 +23,7 @@ from .state import State
 from .store import Store
 
 SYSTEM = "system"
+log = logging.getLogger("txengine.engine")
 
 
 class Engine:
@@ -89,7 +91,15 @@ class Engine:
         self.metrics.inc("events", len(events))
         self.metrics.observe_ms("commit", (time.perf_counter() - t0) * 1000)
         if self.checkpoint_every and self.state.head_seq - self._last_ckpt >= self.checkpoint_every:
-            self._checkpoint_locked()
+            try:
+                self._checkpoint_locked()
+            except Exception:
+                # The commit above is durable and applied; a checkpoint only speeds up recovery. Reporting the
+                # command as failed would invite a retry of something that already happened. Retry after another
+                # `checkpoint_every` events rather than on every commit.
+                self.metrics.inc("checkpoint_failures")
+                self._last_ckpt = self.state.head_seq
+                log.exception("automatic checkpoint failed", extra={"seq": self.state.head_seq})
 
     def _reload_state(self):
         try:

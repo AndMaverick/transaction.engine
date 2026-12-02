@@ -47,11 +47,14 @@ def _outbox(org, topic, txn_id, consumers) -> Draft:
 
 
 # ---- request validation ---------------------------------------------------
-def normalise(st, org, raw: dict, now: int):
+def normalise(st, org, raw: dict, now: int, replay: bool = False):
     """Validate a client request. Returns (fingerprint, stored_request).
 
     The fingerprint covers only what the client sent (amounts as minor units), so
     a retry made on a later day with the same body produces the same fingerprint.
+    With `replay` the request has already been accepted once under its idempotency key: whether the
+    accounts are still open is then no longer a question about the request, only about the world, and
+    is not asked, so a retry returns the original result instead of an error.
     """
     if not isinstance(raw, dict):
         raise ValidationError("request must be an object")
@@ -62,7 +65,7 @@ def normalise(st, org, raw: dict, now: int):
     if extra:
         raise ValidationError("unexpected fields", fields=sorted(extra))
     src = ledger.get_account(st, org, check_id(raw.get("src"), "src"))
-    if src.status != "open":
+    if src.status != "open" and not replay:
         raise AccountRestricted("source account is closed")
     ccy = raw.get("currency")
     if ccy != src.currency:
@@ -89,7 +92,7 @@ def normalise(st, org, raw: dict, now: int):
         dst = ledger.get_account(st, org, check_id(raw.get("dst"), "dst"))
         if dst.id == src.id:
             raise ValidationError("source and destination must differ")
-        if dst.status != "open":
+        if dst.status != "open" and not replay:
             raise AccountRestricted("destination account is closed")
         if dst.debit_normal != src.debit_normal:
             raise ValidationError("transfer endpoints must share a normal balance side; post an explicit entry instead")
@@ -137,8 +140,8 @@ def check_idem_key(k):
 def submit(st, now, org, actor, idem_key, raw):
     """Plan a new transaction. Returns (drafts, existing_or_None, txn_id)."""
     check_idem_key(idem_key)
-    fp, req = normalise(st, org, raw, now)
     existing_id = st.idem.get(org, {}).get(idem_key)
+    fp, req = normalise(st, org, raw, now, replay=existing_id is not None)
     if existing_id:
         t = st.txns[key(org, existing_id)]
         if t.fingerprint != fp:
@@ -354,6 +357,11 @@ def reverse(st, now, org, actor, txn_id, reason, effective_date, forced, expecte
         for b in st.batches.values():
             if b.org == org and txn_id in b.items and b.state != "open":
                 raise IllegalTransition("payment is already in a submitted settlement batch", batch=b.id)
+    for dsp in st.disputes.values():
+        # An open dispute may still be lost (its chargeback returns the funds), and a lost one already has:
+        # reversing as well would refund the same money twice.
+        if dsp.org == org and dsp.txn_id == txn_id and (dsp.state == "lost" or not fsm.DISPUTE.is_terminal(dsp.state)):
+            raise IllegalTransition("transaction has an open or lost dispute; resolve the dispute instead", dispute=dsp.id, state=dsp.state)
     drafts = []
     for eid in t.entry_ids:
         d, _ = ledger.reversal_entry(st, org, eid, f"r-{eid}", effective_date or ledger.date_of_ms(now), reason, forced, txn_id)

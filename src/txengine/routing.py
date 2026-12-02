@@ -1,7 +1,7 @@
 """Routing rules, fee calculation and settlement configuration validation."""
 from .errors import ValidationError
 from .model import check_id
-from .money import bps_of, exponent
+from .money import MAX_MINOR, bps_of, exponent
 
 SETTLEMENT_ACCOUNT_ROLES = ("clearing", "bank", "fee_revenue", "provider_fee_expense", "writeoff")
 
@@ -10,6 +10,8 @@ def _nonneg(d: dict, name: str, default=0) -> int:
     v = d.get(name, default)
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise ValidationError(f"{name} must be a non-negative integer")
+    if v > MAX_MINOR:
+        raise ValidationError(f"{name} out of range")
     return v
 
 

@@ -99,6 +99,8 @@ def validate_lines(lines) -> list[dict]:
     for ln in lines:
         if not isinstance(ln, dict) or set(ln) - {"line_id", "ref", "amount", "fee", "currency", "date", "status"}:
             raise ValidationError("report line has unexpected structure")
+        if "amount" not in ln:
+            raise ValidationError("report line needs an amount")
         for f in ("amount", "fee"):
             v = ln.get(f, 0)
             if isinstance(v, bool) or not isinstance(v, int) or v < 0 or v > 10**15:

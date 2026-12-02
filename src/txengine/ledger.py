@@ -12,7 +12,7 @@ from .errors import (AccountRestricted, DuplicateEntity, InsufficientFunds, NotF
                      ValidationError, ConcurrencyConflict)
 from .events import Draft
 from .model import ACCOUNT_TYPES, RESTRICTIONS, check_id, key
-from .money import CURRENCIES, convert, exponent, parse_rate
+from .money import check_minor, convert, exponent, parse_rate
 from .state import State
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
@@ -191,6 +191,7 @@ def normalise_lines(lines) -> list[dict]:
         amt = ln["amount"]
         if isinstance(amt, bool) or not isinstance(amt, int) or amt <= 0:
             raise ValidationError("line amount must be a positive integer of minor units")
+        check_minor(amt, "line amount")
         if ln["side"] not in ("D", "C"):
             raise ValidationError("line side must be D or C")
         exponent(ln["currency"])
@@ -310,6 +311,7 @@ def place_hold(st, org, hold_id, account_id, amount, kind="reserve", txn_id=None
     a = get_account(st, org, account_id)
     if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
         raise ValidationError("hold amount must be a positive integer of minor units")
+    check_minor(amount, "hold amount")
     if kind not in ("reserve", "incoming"):
         raise ValidationError("hold kind must be reserve or incoming")
     if expires_ms is not None and (isinstance(expires_ms, bool) or not isinstance(expires_ms, int)):
