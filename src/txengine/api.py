@@ -21,6 +21,8 @@ from .errors import (EngineDegraded, NotFound, TxError, Unauthenticated, Validat
 MAX_BODY = 1024 * 1024
 API_VERSION = "v1"
 _REQ_ID = re.compile(r"^[A-Za-z0-9_.-]{1,64}\Z")
+_HEADER_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")   # RFC 9110 token: no whitespace, no controls
+_CONTENT_LENGTH = re.compile(r"^[0-9]{1,10}\Z")                  # ASCII digits only, bounded before int() sees them
 log = logging.getLogger("txengine.http")
 
 
@@ -436,29 +438,75 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
+        if self.close_connection:
+            self.send_header("Connection", "close")
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def _framing_error(self, message, **detail):
+        """A request whose body boundary cannot be trusted: answer it, then close, never read on."""
+        self.close_connection = True
+        return ValidationError(message, **detail)
+
+    def _declared_length(self) -> int:
+        """Validate message framing and return the body length the client declared (0 if none).
+
+        There is exactly one way to frame a body here: one Content-Length of ASCII digits. Anything
+        ambiguous (a Transfer-Encoding of any kind, with or without Content-Length; repeated or
+        non-numeric Content-Length; malformed or folded header lines) is refused outright and the
+        connection closed, because a proxy in front may have framed the same bytes differently.
+        """
+        # The standard-library parser stops at the first line it cannot read as a header and silently drops
+        # everything after it, so a Content-Length or Transfer-Encoding behind a bad line would be invisible
+        # here yet honoured by a proxy. Any parse defect is therefore fatal for the request.
+        if self.headers.defects:
+            raise self._framing_error("malformed header line")
+        for name, value in self.headers.items():
+            if not _HEADER_NAME.match(name) or "\r" in value or "\n" in value:
+                raise self._framing_error("malformed header line")
+        lengths = self.headers.get_all("Content-Length") or []
+        if self.headers.get_all("Transfer-Encoding"):
+            if lengths:
+                raise self._framing_error("Content-Length and Transfer-Encoding must not both be present")
+            raise self._framing_error("Transfer-Encoding is not supported; send a Content-Length")
+        if not lengths:
+            return 0
+        if len(lengths) > 1:
+            raise self._framing_error("multiple Content-Length headers")
+        if not _CONTENT_LENGTH.match(lengths[0]) or int(lengths[0]) > MAX_BODY:
+            raise self._framing_error("invalid or oversized Content-Length", max=MAX_BODY)
+        return int(lengths[0])
+
     def _read_body(self):
-        if self.command not in ("POST", "PUT"):
-            return {}
-        raw_len = self.headers.get("Content-Length")
-        if raw_len is None:
-            if self.headers.get("Transfer-Encoding"):
-                raise ValidationError("chunked request bodies are not supported")
-            return {}
-        if not raw_len.isdigit() or int(raw_len) > MAX_BODY:
-            self.close_connection = True
-            raise ValidationError("invalid or oversized Content-Length", max=MAX_BODY)
-        n = int(raw_len)
-        if n == 0:
+        if self.command not in ("POST", "PUT") or not self._unread:
             return {}
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             raise ValidationError("Content-Type must be application/json")
-        return loads_strict(self.rfile.read(n))
+        data = self.rfile.read(self._unread)
+        if len(data) != self._unread:
+            self._unread = 0
+            raise self._framing_error("request body is shorter than its Content-Length")
+        self._unread = 0
+        return loads_strict(data)
+
+    def _discard_unread_body(self):
+        """A request answered without reading its declared body must not leave those bytes for the next parse.
+
+        The length was validated and is at most MAX_BODY, so it is read and thrown away; if that
+        cannot be done promptly the connection is closed instead.
+        """
+        try:
+            while self._unread > 0:
+                chunk = self.rfile.read(min(self._unread, 65536))
+                if not chunk:
+                    raise ConnectionError("client closed before sending its declared body")
+                self._unread -= len(chunk)
+        except (OSError, ValueError):
+            self.close_connection = True
+        self._unread = 0
 
     def _handle(self):
         t0 = time.perf_counter()
@@ -467,8 +515,14 @@ class Handler(BaseHTTPRequestHandler):
         status, principal, tmpl = 500, None, "unmatched"
         extra_headers = {"X-Request-Id": rid}
         svc: Service = self.server.service
+        self._unread = 0
         try:
-            parts = urlsplit(self.path)
+            self._unread = self._declared_length()
+            try:
+                parts = urlsplit(self.path)
+                query = parse_qs(parts.query, max_num_fields=20)
+            except ValueError:
+                raise ValidationError("malformed request target") from None
             matched = None
             path_exists = False
             for method, rx, pattern, fn, public in ROUTES:
@@ -484,7 +538,7 @@ class Handler(BaseHTTPRequestHandler):
             if not public:
                 principal = svc.authenticate(self.headers.get("Authorization"), self.client_address[0])
             body = self._read_body()
-            ctx = Ctx(svc.engine, principal, body, parse_qs(parts.query, max_num_fields=20), params, self.headers, svc)
+            ctx = Ctx(svc.engine, principal, body, query, params, self.headers, svc)
             if svc.draining and not public:
                 raise EngineDegraded("service is shutting down")
             status, payload = fn(ctx)
@@ -510,6 +564,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(status, payload, extra_headers)
         except (BrokenPipeError, ConnectionError):
             self.close_connection = True
+        if self._unread and not self.close_connection:
+            self._discard_unread_body()
 
     do_GET = do_POST = do_PUT = do_DELETE = do_HEAD = _handle
 
