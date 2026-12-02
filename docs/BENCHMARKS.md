@@ -137,3 +137,23 @@ uptime                                      # note the load before and after; th
 ```
 
 The workload (which accounts, amounts and keys) is fixed by seeds and identical on every run; only the timings differ. Use `--workdir` on the disk you care about: the fsync probe at the top of the JSON shows what that disk costs.
+
+## Final acceptance rerun (2026-12-02)
+
+Command: `python bench/bench.py --out bench/results/2026-12-02-default.json` (default scale, commit `007cc24`, same 2 vCPU shared machine, 140.8 s). Load average (1 minute): 1.37 at start, 1.90 at end. Accounting invariants were verified in every workload and none was violated. Compared with `bench/results/2026-12-01-default.json` (load 3.3 to 4.6):
+
+| What | 2026-12-02 | 2026-12-01 |
+|---|---|---|
+| Sequential transfers, fsync always | 1,749 per second (p50 0.53 ms, p99 1.18 ms) | 2,124 per second (p50 0.40 ms, p99 1.34 ms) |
+| Transfers, fsync batch | 3,765 per second | 3,982 per second |
+| Transfers, fsync never | 4,522 per second | 2,062 per second |
+| Concurrent submission, fsync never, 1 / 2 / 4 / 8 threads | 4,420 / 4,670 / 4,473 / 3,752 per second | 5,002 / 4,710 / 6,273 / 6,113 per second |
+| Idempotent replay | 13,574 per second | 17,651 per second |
+| Settlement pump | 4,163 payments per second | 2,890 payments per second |
+| Reconciliation | 7,510 items per second | 4,551 items per second |
+| Journal offline verify | 22,819 events per second | 9,860 events per second |
+| Recovery, replay only / with checkpoints | 1.88 s / 1.07 s | 2.79 s / 0.89 s |
+| WAL bytes per event | 550 | 550 |
+| HTTP sequential | 649 requests per second (p50 1.26 ms) | 1,365 requests per second (p50 0.70 ms) |
+
+Agreement: byte counts are identical and the order of magnitude matches in every row. Individual rows move in both directions by up to about 2x, with no consistent direction, which is within the run-to-run variation already documented above for this shared machine. No regression or improvement is claimed.

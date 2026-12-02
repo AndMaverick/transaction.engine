@@ -33,6 +33,8 @@ Checkpoint at the end of Round III (completion mandate). Newly developed softwar
 
 Full suite without coverage: 415 passed, 0 failed, 95.9 s (load average about 3 on 2 CPUs). Documentation hygiene tests (`tests/test_docs.py`, 8) and `tests/test_quickstart.py` (1): all passed. Total 423 test cases. A single earlier full run under coverage had one failure (the D-015 statistical guard, since fixed); the suite has been run in full once after the fix.
 
+Final acceptance run (2026-12-02): full suite 486 passed, 0 failed, 0 skipped, 138.39 s, load average 0.91 at start and 1.44 at end (2 shared CPUs); `python tools/gen_docs.py --check` up to date. The 423 above was the count at the earlier checkpoint; 486 cases are collected now. Benchmark rerun with load 1.37 to 1.90: `bench/results/2026-12-02-default.json`, comparison in `docs/BENCHMARKS.md`.
+
 ## Implemented and verified
 
 Everything listed in `README.md` and the tests (ledger, transactions, payments and outbox, settlement, reconciliation, disputes, journal, recovery, checkpoints, backup and restore, migration, authorisation, HTTP service, CLI, synthetic data). Verification methods and the claim-by-claim table: `docs/TESTING.md`. Round III additions: tests closing coverage gaps in settlement exceptions, velocity limits, hold expiry, provider outcomes, checkpoint rejection, store failure paths, CLI, HTTP flows; 20 mutation tests proving the invariant checker detects damage; execution of the documented quick start; documentation hygiene tests (generated docs current, links resolve, no placeholder markers, no em dashes, no attribution strings).
