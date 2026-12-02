@@ -53,8 +53,8 @@ Scope: the engine, its HTTP service and its data directory. This document record
 
 - Automated tests listed above, all passing at the recorded checkpoint (see `TESTING.md` for counts).
 - Fuzzing of engine commands, HTTP requests, parsers and the WAL scanner (hypothesis).
-- Static analysis, dependency auditing and linting have NOT been run for this repository in this round: no linter or security scanner is installed in the environment. The runtime has no third-party dependencies to audit.
-- No independent review, no penetration test, no formal verification.
+- Round IV independent review (`REVIEW.md`): bandit (0 high, 0 medium, 3 low, simulation-only PRNG), ruff, mypy and pip-audit (no known vulnerabilities in `requirements.lock`) were run; HTTP framing and several financial defects were found and fixed.
+- One independent code review (Round IV); no penetration test, no formal verification, no TLS or slow-client testing.
 
 ## Reporting
 

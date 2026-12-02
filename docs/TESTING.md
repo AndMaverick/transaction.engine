@@ -75,4 +75,4 @@ Limits of the figure: coverage counts executed lines, not verified behaviour (th
 - Wall-clock-dependent tests are avoided (a `ManualClock` is used) except the kill and benchmark harnesses, which wait on process events.
 - Concurrency tests use threads in one process; the GIL limits how aggressively real parallel interleavings are produced. The deterministic interleaving explorer compensates for four small scenarios.
 - No test runs on a platform other than Linux with Python 3.13, or against real storage hardware.
-- No static analysis or linting was run (none installed in the environment).
+- Static analysis, lint, type check and pip-audit were run in Round IV; results in `REVIEW.md`.

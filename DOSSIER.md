@@ -28,8 +28,8 @@ Counted by `tools/measure.py` at this checkpoint (definitions in its docstring; 
 
 | Tree | Files | Physical lines | Code lines | Classes | Functions and methods | Test functions |
 |---|---|---|---|---|---|---|
-| Application `src/txengine` | 30 | 5,560 | 4,378 | 61 | 460 (216 are methods) | 0 |
-| Tests `tests` | 34 | 5,896 | 4,811 | 16 | 442 | 248 (423 test cases after parametrisation) |
+| Application `src/txengine` (Round IV recount: 5,640 physical lines; other columns not recounted) | 30 | 5,560 | 4,378 | 61 | 460 (216 are methods) | 0 |
+| Tests `tests` (Round IV recount: 36 files, 6,371 physical lines; other columns not recounted) | 34 | 5,896 | 4,811 | 16 | 442 | 248 (423 test cases after parametrisation) |
 | Benchmark `bench` | 1 | 761 | 647 | 2 | 27 | 0 |
 | Tools `tools` | 3 | 437 | 342 | 0 | 22 | 0 |
 
@@ -39,11 +39,11 @@ Application modules: 30 Python files (29 modules plus `__init__`). Application c
 
 Methodology and the claim-by-claim table are in `docs/TESTING.md`: unit and property tests, stateful hypothesis machines, exhaustive small-scope interleaving exploration, deterministic crash injection at every fault point, power-loss simulation, real SIGKILL tests, real-thread concurrency tests with a mutation check, fuzzing of commands, HTTP, parsers and the WAL scanner, journal mutation and bit-flip sweeps, mutation tests of the invariant checker, a large seeded dataset, and execution of the documented quick start.
 
-Results (details and exact figures of the acceptance run are in `STATUS.md`): 423 test cases. At the previous checkpoint 319 tests passed. In this round the first full run after adding tests (under coverage) passed 414 of 415 executed (the 8 documentation-hygiene tests were run separately); the one failure was a statistical guard in `test_fuzz` (D-015, fixed). The final acceptance run is recorded in `STATUS.md`.
+Results (details and exact figures of the acceptance run are in `STATUS.md`): 479 test cases at the Round IV checkpoint (423 at Round III; 479 passed under coverage in 438.8 s). At the previous checkpoint 319 tests passed. In this round the first full run after adding tests (under coverage) passed 414 of 415 executed (the 8 documentation-hygiene tests were run separately); the one failure was a statistical guard in `test_fuzz` (D-015, fixed). The final acceptance run is recorded in `STATUS.md`.
 
 ## 5. Coverage
 
-`coverage.py` 7.18.0 with branch measurement over one full run: 4,056 of 4,159 statements (97.5 percent), 1,253 of 1,344 branches (93.2 percent), 96.5 percent combined. Per-module report: `docs/coverage-report.txt`. Before this round: 89.1 percent statements, 83.9 percent branches, 87.8 percent combined. The unexecuted remainder and the limits of the measure are described in `docs/TESTING.md`. Not counted: code that runs only in SIGKILLed processes.
+Round IV rerun (coverage.py 7.18.0, branch, one full run of 479 tests): 4,212 statements with 102 missed, 1,370 branches with 88 partial, 97 percent combined; `docs/coverage-report.txt`. Round III run:  4,056 of 4,159 statements (97.5 percent), 1,253 of 1,344 branches (93.2 percent), 96.5 percent combined. Per-module report: `docs/coverage-report.txt`. Before this round: 89.1 percent statements, 83.9 percent branches, 87.8 percent combined. The unexecuted remainder and the limits of the measure are described in `docs/TESTING.md`. Not counted: code that runs only in SIGKILLed processes.
 
 ## 6. Benchmarks and hardware conditions
 
@@ -79,10 +79,22 @@ Each has a regression test. IDs D-001 to D-011 are from earlier rounds (`STATUS.
 | D-013 | Generated error reference showed the Python base-class text for most codes | III |
 | D-014 | A checksum-valid journal record whose payload was a list of non-objects escaped recovery as a TypeError rather than a CorruptionError | `test_store_gaps` | III |
 | D-015 | A statistical guard in `test_fuzz` required at least 8 distinct rejection codes; the count is random (observed 7 to 11) and the guard failed a full run. Replaced by a margin below the observed minimum plus a requirement that business-rule refusals were reached | III |
+| D-016 | Ambiguous HTTP framing (Content-Length with Transfer-Encoding, duplicate Content-Length, headers dropped after a malformed line): request smuggling risk behind a proxy. High | IV |
+| D-017 | Body of a request refused before reading was parsed as the next request on a persistent connection. High | IV |
+| D-018 | Non-ASCII digit or over-long Content-Length gave HTTP 500. Medium | IV |
+| D-019 | Malformed request target or more than 20 query fields gave HTTP 500. Low | IV |
+| D-020 | A transfer with an open or lost dispute could be reversed, refunding the payer twice. High | IV |
+| D-021 | Retry of an accepted submission failed after an account it names was closed. Medium | IV |
+| D-022 | `MAX_MINOR` not enforced on entry lines, holds and fees; a tenant could make checkpoints, `head()` and `verify` fail for all. High | IV |
+| D-023 | Settlement report line without amount raised KeyError (HTTP 500). Low | IV |
+| D-024 | Failed automatic checkpoint reported a durable commit as failed. Medium | IV |
+| D-025 | Amounts, rates and dates accepted non-ASCII digits. Low | IV |
 
 Round III found no defect in balance, settlement or reconciliation arithmetic; the coverage-driven tests passed on their first execution for those paths. That is a result, and the reader should weigh it as such rather than as proof of absence.
 
 ## 8. Security verification performed
+
+Round IV: independent review with raw-socket HTTP probes, concurrency probes, bandit (0 high, 0 medium, 3 low), ruff, mypy, pip-audit (no known vulnerabilities in the lock) and a secret scan; 10 defects found and fixed, 6 findings documented. Full account in `docs/REVIEW.md`. The rest of this section is the Round III record.
 
 Role matrix over HTTP; token lifecycle (missing, malformed, unknown, revoked, expired, disabled principal); cross-organisation access and revocation; privilege-escalation attempts; platform administrator separation of duties; idempotency attacks and a 16-thread same-key race; failed-authentication throttling; input hardening (size, type, floats, duplicate keys, unknown fields, chunked bodies); secrets not stored in the journal; error responses not leaking internals; engine command fuzzing with hostile arguments; raw HTTP fuzzing; journal tamper tests (every field of every event, drop, reorder, duplicate, bit flips). Model and limits: `docs/SECURITY.md`. Not performed: static analysis, linting, dependency vulnerability audit (no runtime dependencies exist), penetration testing, independent review, TLS or encryption at rest (not implemented).
 
@@ -113,6 +125,6 @@ Full list in `docs/LIMITATIONS.md`. The ones a reviewer should weigh first:
 5. No online backup through the CLI (service must be stopped), no replication.
 6. Image, compose file, systemd unit and CI workflow written but never executed.
 7. Benchmarks taken on a shared, oversubscribed two-CPU VM; wall-clock figures vary by up to 3x.
-8. No static analysis, linting or independent security review performed; Linux and Python 3.13 only.
+8. One independent code review (Round IV, `docs/REVIEW.md`); no penetration test, TLS or slow-client testing; mypy is not clean (64 errors, unannotated code); Linux and Python 3.13 only.
 
 Remaining work, in no particular priority: online consistent backup; journal archival and pruning; paging or snapshot-only state; a real provider adapter interface exercised against a real or contract-tested provider; dependency-free TLS or a documented proxy reference configuration that has been run; execution of the container and CI configuration; static analysis; benchmarks on dedicated hardware.

@@ -4,7 +4,7 @@
 
 ## Conventions
 
-- Base path `/v1`. JSON request and response bodies, `Content-Type: application/json` required when a body is present. Bodies over 1 MiB, non-JSON, JSON with floats or duplicate keys, unknown fields and chunked request bodies are refused with 422.
+- Base path `/v1`. JSON request and response bodies, `Content-Type: application/json` required when a body is present. Bodies over 1 MiB, non-JSON, JSON with floats or duplicate keys, unknown fields and chunked request bodies are refused with 422. Framing must be unambiguous: one `Content-Length` of ASCII digits and no `Transfer-Encoding` of any kind; any other framing, duplicate `Content-Length` or malformed header line is refused with 422 and the connection is closed (`Connection: close`).
 - Authentication: `Authorization: Bearer <id>.<secret>`. `/healthz` and `/readyz` are public. Everything else requires a valid token. After 20 failed authentications within 60 seconds an address receives 429 until the window passes.
 - Authorisation and organisation separation are decided inside the engine. A token belonging to organisation A that names organisation B receives the same 404 as a nonexistent organisation.
 - Amounts: transactions use decimal strings (`"25.50"`); journal entry lines, holds and fee configuration use integer minor units.

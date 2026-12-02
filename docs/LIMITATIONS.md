@@ -28,9 +28,10 @@ This list is deliberately specific. Each item is either a missing capability, a 
 
 ## Security
 
+- The failed-authentication throttle is keyed by TCP peer, so behind a reverse proxy all callers share one key: rate limit at the proxy. `/readyz` is unauthenticated and reports the global `head_seq`. `events` and audit scans hold the commit lock for the length of the journal scan.
 - No TLS, no built-in rate limiting beyond failed authentication, no token rotation workflow, no multi-factor, no external identity integration. Authentication is bearer tokens only.
 - Nothing is encrypted at rest.
-- No static analysis, linting, dependency vulnerability audit or penetration test has been run in this round; there are no third-party runtime dependencies to audit. See `SECURITY.md`.
+- Static analysis and a dependency audit were run in Round IV (`REVIEW.md`); no penetration test has been run; there are no third-party runtime dependencies to audit. See `SECURITY.md`.
 - `http.server` is single-purpose and thread-per-connection: it is not hardened against slow-client or connection-exhaustion attacks (a per-connection 15 s timeout and a 1 MiB body limit exist).
 
 ## Financial scope

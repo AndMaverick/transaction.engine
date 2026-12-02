@@ -2,6 +2,17 @@
 
 Version 0.1.0 is the only version. This log is derived from the repository history (`git log`), which is the authoritative record; commit times are the author's clock. The product has had no release, no deployment and no users.
 
+## Round IV: independent engineering review (unreleased, after `3013dbc`)
+
+No financial features were added. Findings and evidence: `docs/REVIEW.md`.
+
+- D-016, D-017, D-018, D-019: HTTP framing. Requests with both Content-Length and Transfer-Encoding, any Transfer-Encoding, repeated or non-ASCII-digit Content-Length, or header lines the parser would stop at are refused (422) and the connection closed. An unread, validated body of a refused request is drained, never parsed as the next request. Malformed targets and too many query fields are client errors.
+- D-020: a transfer with an open or lost dispute can no longer be reversed (it refunded the payer twice).
+- D-021: a retried submission no longer fails because an account it names was closed after the first attempt.
+- D-022: line, hold and fee amounts are bounded by `MAX_MINOR`; before, a tenant could make checkpoints, `head()` and `verify` fail for everyone.
+- D-023, D-024, D-025: report line without amount, failed automatic checkpoint after a durable commit, non-ASCII digits in amounts, rates and dates.
+- Added `tests/test_http_framing.py` and `tests/test_review_round4.py` (56 test cases) and `docs/REVIEW.md`.
+
 ## Round III: verification, measurement and operational completeness (unreleased, after `ac3b89b`)
 
 No financial features were added. Changes:
