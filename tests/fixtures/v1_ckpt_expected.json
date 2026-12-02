@@ -1,0 +1,47 @@
+{
+ "balances": {
+  "bank-USD": [
+   100000,
+   null
+  ],
+  "clearing": [
+   0,
+   null
+  ],
+  "cust": [
+   94600,
+   0
+  ],
+  "fee-rev": [
+   0,
+   null
+  ],
+  "late": [
+   0,
+   0
+  ],
+  "od": [
+   -500,
+   null
+  ],
+  "peer": [
+   5900,
+   0
+  ],
+  "prov-fee": [
+   0,
+   null
+  ],
+  "writeoff": [
+   0,
+   null
+  ]
+ },
+ "checkpoint_file": "ckpt-0000000000000046.json",
+ "checkpoint_seq": 46,
+ "head": {
+  "digest": "2d4f5fb99d05493ab0b145d25567251746a5b6f2d5b3d2de443d1a117c8a12a1",
+  "hash": "1de366fa118dced47eae994b4bb5fb077ceb1009fd5afa562e8bc57231131caa",
+  "seq": 69
+ }
+}

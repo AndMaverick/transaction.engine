@@ -71,6 +71,7 @@ engine.close()
 | `docs/adr/` | Architecture decision records |
 | `docs/DEPENDENCIES.md`, `sbom.cdx.json`, `requirements.lock` | Dependencies, licences, bill of materials |
 | `CHANGELOG.md`, `DOSSIER.md`, `STATUS.md` | History, technical dossier, current status |
+| `docs/EVOLUTION.md` | Defect and correction index with commits and tests, design changes, open problems, compatibility check |
 
 ## Layout
 

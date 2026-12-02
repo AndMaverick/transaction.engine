@@ -2,6 +2,10 @@
 
 Version 0.1.0 is the only version. This log is derived from the repository history (`git log`), which is the authoritative record; commit times are the author's clock. The product has had no release, no deployment and no users.
 
+## Round V: evolution record and compatibility check (unreleased)
+
+No product code changed. Added `docs/EVOLUTION.md`, `tests/test_compat_v1_checkpoint.py` and fixtures written by the schema 1 code at `a197947` (`tests/fixtures/v1_ckpt_*`, regenerated with `tests/fixtures/make_v1_ckpt.py`).
+
 ## Round IV: independent engineering review (unreleased, after `3013dbc`)
 
 No financial features were added. Findings and evidence: `docs/REVIEW.md`.

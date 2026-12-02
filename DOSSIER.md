@@ -108,7 +108,7 @@ The repository history is unmodified and is the authoritative record (`git log`)
 
 The software was developed for and is owned by AndMaverick LLC in three rounds (Round I: ledger core, transaction processing, service; Round II: crash, concurrency and fuzz verification; Round III: measurement and operational completeness). The repository records AndMaverick as author. There has been no deployment, no customer, no user, no external contributor and no external review.
 
-Round-by-round change summaries are in `CHANGELOG.md`.
+Round-by-round change summaries are in `CHANGELOG.md`. An index of defects (with fixing commits and regression tests), design changes, open problems and the schema 1 compatibility check is in `docs/EVOLUTION.md`.
 
 ## 11. Verification of this dossier
 
