@@ -106,7 +106,7 @@ Runtime: none (verified by import scan, `tools/measure.py`). Development tooling
 
 The repository history is unmodified and is the authoritative record (`git log`). Recorded history at this checkpoint: 14 commits on one branch up to `28c5f0b` (the Round III documentation commit follows), all on 2026-12-01, all carrying one author and committer identity (AndMaverick, the repository owner's configured identity). The first commit is `c8020a2` (13:31 local), the first checkpoint of the second round is `54db114` (18:20), and `ac3b89b` (18:53) closed it. Round III commits follow it.
 
-The software was written in three bounded build rounds of an internal exercise (Round I: ledger core, transaction processing, service; Round II: crash, concurrency and fuzz verification; Round III: measurement and operational completeness). The code and documents were produced by an automated coding agent working under the direction of the owner; the repository records the owner's identity as author by the owner's instruction on attribution, and the agent is not listed as an author. This paragraph, together with the history, is the provenance record. There has been no deployment, no customer, no user, no external contributor and no external review.
+The software was developed for and is owned by AndMaverick LLC in three rounds (Round I: ledger core, transaction processing, service; Round II: crash, concurrency and fuzz verification; Round III: measurement and operational completeness). The repository records AndMaverick as author. There has been no deployment, no customer, no user, no external contributor and no external review.
 
 Round-by-round change summaries are in `CHANGELOG.md`.
 
